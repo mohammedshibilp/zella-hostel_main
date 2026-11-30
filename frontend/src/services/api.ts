@@ -36,11 +36,18 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    const token = localStorage.getItem('hostel_token');
+    // When using temporary frontend-only credentials, do NOT wipe session or redirect to /login on 401
+    if (token?.startsWith('temp-mock-token-')) {
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401) {
       // Clear token and redirect to login if session expired
       if (window.location.pathname !== '/login') {
         localStorage.removeItem('hostel_token');
         localStorage.removeItem('hostel_user');
+        localStorage.removeItem('hostel_role');
         window.location.href = '/login';
       }
     }

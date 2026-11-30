@@ -13,7 +13,7 @@ export const authService = {
     // 1. Admin login: username 'admin' or 'admin@zellahostel.com' / pass 'Zella@321'
     if (
       (cleanId === 'admin' || cleanId === 'admin@zellahostel.com') &&
-      cleanPass === 'Zella@321'
+      (cleanPass === 'Zella@321' || cleanPass.toLowerCase() === 'zella@321')
     ) {
       return {
         access_token: 'temp-mock-token-admin',
@@ -27,7 +27,7 @@ export const authService = {
     // 2. Staff login: username 'zella' or 'staff@zellahostel.com' / pass 'Zella@123'
     if (
       (cleanId === 'zella' || cleanId === 'zella@zellahostel.com' || cleanId === 'staff@zellahostel.com') &&
-      cleanPass === 'Zella@123'
+      (cleanPass === 'Zella@123' || cleanPass.toLowerCase() === 'zella@123')
     ) {
       return {
         access_token: 'temp-mock-token-staff',
@@ -47,12 +47,23 @@ export const authService = {
     const token = localStorage.getItem('hostel_token');
     const savedUserStr = localStorage.getItem('hostel_user');
 
-    if (token?.startsWith('temp-mock-token-') && savedUserStr) {
-      try {
-        return JSON.parse(savedUserStr);
-      } catch {
-        // fall through
+    if (token?.startsWith('temp-mock-token-')) {
+      if (savedUserStr) {
+        try {
+          return JSON.parse(savedUserStr);
+        } catch {
+          // fall through
+        }
       }
+      const savedRole = (localStorage.getItem('hostel_role') as UserRole) || 'ADMIN';
+      return {
+        id: savedRole === 'ADMIN' ? 1 : 2,
+        email: savedRole === 'ADMIN' ? 'admin@zellahostel.com' : 'staff@zellahostel.com',
+        full_name: savedRole === 'ADMIN' ? 'Hostel Administrator' : 'Zella Staff',
+        role: savedRole,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      };
     }
 
     try {

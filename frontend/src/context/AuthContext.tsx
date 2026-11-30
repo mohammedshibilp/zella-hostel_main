@@ -38,6 +38,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshUser = async () => {
+    const currentToken = localStorage.getItem('hostel_token');
+    if (currentToken?.startsWith('temp-mock-token-')) {
+      const saved = localStorage.getItem('hostel_user');
+      const savedRole = (localStorage.getItem('hostel_role') as UserRole) || 'ADMIN';
+      if (saved) {
+        try {
+          setUser(JSON.parse(saved));
+          setRole(savedRole);
+          setIsLoading(false);
+          return;
+        } catch {
+          // ignore parse error
+        }
+      }
+      const fallbackUser: User = {
+        id: savedRole === 'STAFF' ? 2 : 1,
+        email: savedRole === 'STAFF' ? 'staff@zellahostel.com' : 'admin@zellahostel.com',
+        full_name: savedRole === 'STAFF' ? 'Zella Staff' : 'Hostel Administrator',
+        role: savedRole,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      };
+      setUser(fallbackUser);
+      setRole(savedRole);
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const currentUser = await authService.getCurrentUser();
       setUser(currentUser);
@@ -45,18 +73,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('hostel_role', currentUser.role);
       localStorage.setItem('hostel_user', JSON.stringify(currentUser));
     } catch (err) {
-      // If offline / mock credentials mode, preserve user session from localStorage
-      const saved = localStorage.getItem('hostel_user');
-      const savedRole = localStorage.getItem('hostel_role') as UserRole;
-      if (saved && savedRole) {
-        try {
-          setUser(JSON.parse(saved));
-          setRole(savedRole);
-          return;
-        } catch {
-          // fallback to logout
-        }
-      }
       logout();
     } finally {
       setIsLoading(false);
@@ -91,14 +107,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(immediateUser);
       localStorage.setItem('hostel_user', JSON.stringify(immediateUser));
 
-      try {
-        const currentUser = await authService.getCurrentUser();
-        if (currentUser) {
-          setUser(currentUser);
-          localStorage.setItem('hostel_user', JSON.stringify(currentUser));
+      if (!data.access_token.startsWith('temp-mock-token-')) {
+        try {
+          const currentUser = await authService.getCurrentUser();
+          if (currentUser) {
+            setUser(currentUser);
+            localStorage.setItem('hostel_user', JSON.stringify(currentUser));
+          }
+        } catch (err) {
+          console.warn('Background sync of /auth/me deferred:', err);
         }
-      } catch (err) {
-        console.warn('Background sync of /auth/me deferred:', err);
       }
     } finally {
       setIsLoading(false);
