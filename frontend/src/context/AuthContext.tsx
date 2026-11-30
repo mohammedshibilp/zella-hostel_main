@@ -13,7 +13,17 @@ interface AuthContextType extends AuthState {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => {
+    const saved = localStorage.getItem('hostel_user');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('hostel_token'));
   const [role, setRole] = useState<UserRole | null>(() => (localStorage.getItem('hostel_role') as UserRole) || null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -33,7 +43,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(currentUser);
       setRole(currentUser.role);
       localStorage.setItem('hostel_role', currentUser.role);
+      localStorage.setItem('hostel_user', JSON.stringify(currentUser));
     } catch (err) {
+      // If offline / mock credentials mode, preserve user session from localStorage
+      const saved = localStorage.getItem('hostel_user');
+      const savedRole = localStorage.getItem('hostel_role') as UserRole;
+      if (saved && savedRole) {
+        try {
+          setUser(JSON.parse(saved));
+          setRole(savedRole);
+          return;
+        } catch {
+          // fallback to logout
+        }
+      }
       logout();
     } finally {
       setIsLoading(false);
