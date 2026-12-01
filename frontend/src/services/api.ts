@@ -7,7 +7,10 @@ const isLocal =
 const getBaseUrl = (): string => {
   const envUrl = import.meta.env.VITE_API_URL;
   if (envUrl && envUrl.trim()) {
-    const cleaned = envUrl.trim().replace(/\/+$/, '');
+    let cleaned = envUrl.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(cleaned) && !cleaned.startsWith('/')) {
+      cleaned = `https://${cleaned}`;
+    }
     return cleaned.endsWith('/api/v1') ? cleaned : `${cleaned}/api/v1`;
   }
   return isLocal ? '/api/v1' : 'https://zella-hostelmain-production.up.railway.app/api/v1';
