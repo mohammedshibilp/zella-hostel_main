@@ -346,7 +346,16 @@ export const FeeReceiptsPage: React.FC = () => {
       if (document.fonts?.ready) {
         await document.fonts.ready;
       }
-      // Native browser high-DPI rendering preserving exact Montserrat metrics and crisp table borders
+      // Explicitly wait for the exact Montserrat weights to be fully loaded
+      if (document.fonts?.load) {
+        await Promise.all([
+          document.fonts.load('400 12px Montserrat'),
+          document.fonts.load('500 12px Montserrat'),
+          document.fonts.load('600 12px Montserrat'),
+          document.fonts.load('700 12px Montserrat'),
+          document.fonts.load('800 12px Montserrat'),
+        ]).catch(() => {});
+      }
       imgData = await toPng(printEl, {
         quality: 1.0,
         pixelRatio: 3,
@@ -369,15 +378,15 @@ export const FeeReceiptsPage: React.FC = () => {
     const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || 'Receipt';
     const filename = `Receipt_${recNum}.pdf`;
 
-    // Authentic single-page A4 document: 210mm x 297mm
+    // Authentic 1:1 match with master ZELLA RECEIPT.pdf (516.64 pt x 568.11 pt / 182.26mm x 200.42mm)
     const pdf = new jsPDF({
       orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
+      unit: 'pt',
+      format: [516.64, 568.11],
     });
 
-    // 210mm x 297mm exact full bleed placement
-    pdf.addImage(imgData, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+    // Exact full-bleed placement with 0 bottom gap
+    pdf.addImage(imgData, 'PNG', 0, 0, 516.64, 568.11, undefined, 'FAST');
     const blob = pdf.output('blob');
     return { pdf, blob, filename };
   };
@@ -496,25 +505,25 @@ export const FeeReceiptsPage: React.FC = () => {
           ${styles}
           <style>
             @page {
-              size: A4 portrait;
+              size: 182.3mm 200.4mm;
               margin: 0mm;
             }
             html, body {
               margin: 0 !important;
               padding: 0 !important;
-              width: 210mm !important;
-              height: 297mm !important;
-              max-height: 297mm !important;
+              width: 182.3mm !important;
+              height: 200.4mm !important;
+              max-height: 200.4mm !important;
               background: #ffffff !important;
               overflow: hidden !important;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
             #printable-receipt {
-              width: 210mm !important;
-              height: 297mm !important;
-              min-height: 297mm !important;
-              max-height: 297mm !important;
+              width: 182.3mm !important;
+              height: 200.4mm !important;
+              min-height: 200.4mm !important;
+              max-height: 200.4mm !important;
               margin: 0 !important;
               box-shadow: none !important;
               border: none !important;
@@ -833,44 +842,6 @@ export const FeeReceiptsPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Balance Amount (₹)"
-              type="number"
-              value={formData.balance_amount}
-              onChange={(e) => setFormData({ ...formData, balance_amount: e.target.value })}
-              readOnly
-            />
-            <Input
-              label="Payment Reference / UTR"
-              placeholder="e.g. UPI Ref / Cheque No / Card Auth"
-              value={formData.payment_reference}
-              onChange={(e) => setFormData({ ...formData, payment_reference: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Period Start"
-              type="date"
-              value={formData.period_start}
-              onChange={(e) => setFormData({ ...formData, period_start: e.target.value })}
-            />
-            <Input
-              label="Period End"
-              type="date"
-              value={formData.period_end}
-              onChange={(e) => setFormData({ ...formData, period_end: e.target.value })}
-            />
-          </div>
-
-          <Input
-            label="Remarks / Notes"
-            placeholder="e.g. Monthly rent for September 2026"
-            value={formData.remarks}
-            onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
-          />
-
           <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100">
             <Button variant="outline" type="button" onClick={() => setIsCreateOpen(false)} className="w-full sm:w-auto">
               Cancel
@@ -1116,20 +1087,20 @@ export const FeeReceiptsPage: React.FC = () => {
 
               {/* Scrollable Container for Mobile Responsiveness */}
               <div className="w-full overflow-x-auto bg-slate-100/70 p-2 sm:p-6 rounded-xl border border-slate-200/80 flex justify-center">
-                {/* Visual card wrapper for screen preview */}
-                <div className="bg-white border border-slate-300 shadow-xl overflow-hidden shrink-0" style={{ width: '794px' }}>
-                  {/* Printable Receipt Canvas Matching Exact A4 Dimensions: 210mm x 297mm (794px x 1123px) */}
+                {/* Visual card wrapper for screen preview matching exact 516.64pt x 568.11pt proportions (ratio 0.909) */}
+                <div className="bg-white border border-slate-300 shadow-xl overflow-hidden shrink-0" style={{ width: '688px' }}>
+                  {/* Master Reference Receipt Canvas: 516.64pt x 568.11pt (688px x 758px at 96 DPI) */}
                   <div
                     id="printable-receipt"
                     ref={receiptPrintRef}
-                    className="bg-white text-slate-900 text-left select-text flex flex-col justify-between"
+                    className="bg-white text-[#333333] text-left select-text flex flex-col"
                     style={{
-                      width: '794px',
-                      minWidth: '794px',
-                      maxWidth: '794px',
-                      height: '1123px',
-                      minHeight: '1123px',
-                      maxHeight: '1123px',
+                      width: '688px',
+                      minWidth: '688px',
+                      maxWidth: '688px',
+                      height: '758px',
+                      minHeight: '758px',
+                      maxHeight: '758px',
                       boxSizing: 'border-box',
                       backgroundColor: '#ffffff',
                       fontFamily: "'Montserrat', sans-serif",
@@ -1137,28 +1108,36 @@ export const FeeReceiptsPage: React.FC = () => {
                       position: 'relative',
                     }}
                   >
-                    {/* Top & Main Content Container with Exact Proportional Margins */}
-                    <div style={{ padding: '56px 68px 0px 68px' }}>
+                    {/* Top & Main Content Container with Exact CorelDRAW Spacing */}
+                    <div style={{ padding: '42px 56px 0px 56px' }}>
                       {/* 1. TOP HEADER */}
                       <div className="flex justify-between items-start gap-4">
                         {/* Left: Official Logo & ISO Certification Badge */}
-                        <div className="flex flex-col items-start">
+                        <div className="flex flex-col items-start" style={{ width: '158px' }}>
                           <img
                             src={zellaLogo}
                             alt="Zella Ladies Hostel"
-                            className="h-[56px] w-auto object-contain object-left mb-1.5"
+                            className="w-full h-auto object-contain object-left block"
+                            style={{ display: 'block' }}
                           />
                           <div
                             style={{
-                              backgroundColor: '#0B1A42',
+                              width: '100%',
+                              height: '14px',
+                              backgroundColor: '#12214B',
                               color: '#ffffff',
-                              fontSize: '10px',
+                              fontSize: '7.5px',
                               fontWeight: 700,
-                              letterSpacing: '0.08em',
-                              padding: '3px 10px',
-                              borderRadius: '1px',
-                              textTransform: 'uppercase',
-                              display: 'inline-block',
+                              letterSpacing: '0.02em',
+                              borderRadius: '3px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              marginTop: '5px',
+                              lineHeight: '1',
+                              boxSizing: 'border-box',
                             }}
                           >
                             An ISO 9001 - 2015 Certified Hostel
@@ -1166,38 +1145,38 @@ export const FeeReceiptsPage: React.FC = () => {
                         </div>
 
                         {/* Right: Contact Information */}
-                        <div className="flex flex-col items-start gap-1 text-[13px] text-slate-800">
+                        <div className="flex flex-col items-start gap-1 text-[11.5px] text-[#000000]">
                           <div className="flex items-center gap-2">
-                            <MapPin className="w-4 h-4 text-slate-800 shrink-0" />
-                            <span className="font-medium">Opp. Bharat Petroleum, Kottakkal</span>
+                            <MapPin className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <span className="font-medium text-[#000000]">Opp. Bharat Petroleum, Kottakkal</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Mail className="w-4 h-4 text-slate-800 shrink-0" />
-                            <span className="font-medium">zellahostel@gmail.com</span>
+                            <Mail className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <span className="font-medium text-[#000000]">zellahostel@gmail.com</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Phone className="w-4 h-4 text-slate-800 shrink-0" />
-                            <span className="font-bold text-slate-900">9645 7000 27 | 9645 7000 28</span>
+                            <Phone className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <span className="font-bold text-[#000000]">9645 7000 27 | 9645 7000 28</span>
                           </div>
                         </div>
                       </div>
 
                       {/* 2. TITLE & RECEIVED FROM METADATA */}
-                      <div className="mt-11 flex justify-between items-start gap-4">
+                      <div className="flex justify-between items-start gap-4" style={{ marginTop: '28px' }}>
                         {/* Left: RECEIVED FROM & Red-highlighted Dynamic Fields */}
                         <div>
-                          <div className="text-[12.5px] font-bold text-slate-600 tracking-wider uppercase mb-0.5">
+                          <div className="text-[10.5px] font-bold text-[#333333] tracking-wider uppercase mb-1">
                             RECEIVED FROM
                           </div>
                           <div
-                            className="text-[16px] font-extrabold uppercase tracking-wide leading-tight"
-                            style={{ color: receiptEditState.redAccent ? '#C53030' : '#1E293B' }}
+                            className="text-[15px] font-extrabold uppercase tracking-wide leading-tight"
+                            style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                           >
                             {receiptEditState.guestName}
                           </div>
                           <div
-                            className="text-[13.5px] font-bold uppercase tracking-wide mt-1"
-                            style={{ color: receiptEditState.redAccent ? '#C53030' : '#1E293B' }}
+                            className="text-[12.5px] font-bold uppercase tracking-wide mt-1"
+                            style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                           >
                             {receiptEditState.roomNo}
                           </div>
@@ -1205,46 +1184,46 @@ export const FeeReceiptsPage: React.FC = () => {
 
                         {/* Right: Proof of Payment & Receipt Details */}
                         <div className="text-right shrink-0">
-                          <div className="text-[28px] font-extrabold text-[#2D3748] tracking-tight leading-none mb-2">
+                          <div className="text-[18px] font-semibold text-[#333333] tracking-normal leading-tight mb-2">
                             Proof of Payment
                           </div>
-                          <div className="text-[13.5px] font-semibold text-slate-800">
-                            <span className="font-bold text-slate-900">No. : </span>
-                            {receiptEditState.receiptNo}
+                          <div className="text-[12.5px] font-semibold">
+                            <span className="font-normal text-[#999999]">No. : </span>
+                            <span className="font-bold text-[#1a1a1a]">{receiptEditState.receiptNo}</span>
                           </div>
-                          <div className="text-[13.5px] font-semibold text-slate-800 mt-1">
-                            <span className="font-bold text-slate-900">Date : </span>
-                            {receiptEditState.receiptDate}
+                          <div className="text-[12.5px] font-semibold mt-0.5">
+                            <span className="font-normal text-[#999999]">Date : </span>
+                            <span className="font-bold text-[#1a1a1a]">{receiptEditState.receiptDate}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* 3. MAIN PAYMENT TABLE (DESCRIPTION | AMOUNT) */}
-                      <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: '1.8px solid #0f172a', borderBottom: '1.8px solid #0f172a', marginTop: '36px' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', borderTop: '0.75px solid #000000', borderBottom: '0.75px solid #000000', marginTop: '20px' }}>
                         <thead>
-                          <tr style={{ borderBottom: '1.5px solid #0f172a', height: '32px' }}>
-                            <th style={{ padding: '4px 12px', textAlign: 'left', borderRight: '1.5px solid #0f172a', width: '76.7%', fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#0f172a' }}>
+                          <tr style={{ borderBottom: '0.75px solid #000000', height: '24px' }}>
+                            <th style={{ padding: '4px 10px', textAlign: 'left', borderRight: '0.75px solid #000000', width: '76.7%', fontSize: '11.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#333333' }}>
                               DESCRIPTION
                             </th>
-                            <th style={{ padding: '4px 12px', textAlign: 'right', width: '23.3%', fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#0f172a' }}>
+                            <th style={{ padding: '4px 10px', textAlign: 'right', width: '23.3%', fontSize: '11.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#333333' }}>
                               AMOUNT
                             </th>
                           </tr>
                         </thead>
                         <tbody>
-                          <tr style={{ height: '64px' }}>
-                            <td style={{ padding: '16px 12px', textAlign: 'left', borderRight: '1.5px solid #0f172a', verticalAlign: 'middle' }}>
+                          <tr style={{ height: '46px' }}>
+                            <td style={{ padding: '9px 10px', textAlign: 'left', borderRight: '0.75px solid #000000', verticalAlign: 'middle' }}>
                               <span
-                                className="text-[15.5px] font-bold"
-                                style={{ color: receiptEditState.redAccent ? '#C53030' : '#1E293B' }}
+                                className="text-[14px] font-bold"
+                                style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                               >
                                 {receiptEditState.description}
                               </span>
                             </td>
-                            <td style={{ padding: '16px 12px', textAlign: 'right', verticalAlign: 'middle' }}>
+                            <td style={{ padding: '9px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
                               <span
-                                className="text-[15.5px] font-bold"
-                                style={{ color: receiptEditState.redAccent ? '#C53030' : '#1E293B' }}
+                                className="text-[14px] font-bold"
+                                style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                               >
                                 ₹{receiptEditState.amount}
                               </span>
@@ -1254,87 +1233,98 @@ export const FeeReceiptsPage: React.FC = () => {
                       </table>
 
                       {/* 4. MODE OF PAYMENT & TRANSACTION DATE */}
-                      <div className="mt-5 flex flex-wrap justify-between items-center gap-2 text-[12.5px]">
+                      <div className="flex flex-wrap justify-between items-center gap-2 text-[11.5px]" style={{ marginTop: '16px' }}>
                         <div className="flex items-center gap-4">
-                          <span className="font-extrabold text-slate-900 tracking-wider uppercase">
+                          <span className="font-extrabold text-[#333333] tracking-wider uppercase">
                             MODE OF PAYMENT
                           </span>
-                          <span className="inline-flex items-center gap-2 font-bold text-slate-900">
-                            <span style={{ display: 'inline-block', width: '14px', height: '14px', border: '1.5px solid #0f172a', verticalAlign: 'middle', position: 'relative', backgroundColor: '#ffffff' }}>
-                              {isUpiOrBank && <span style={{ position: 'absolute', top: '2px', left: '2px', width: '7px', height: '7px', backgroundColor: '#0f172a' }} />}
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#333333]">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '12px', height: '12px', border: '1.2px solid #333333', verticalAlign: 'middle', backgroundColor: '#ffffff' }}>
+                              {isUpiOrBank && (
+                                <svg className="w-2.5 h-2.5 text-[#333333]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <polyline points="2 6 4.5 9 10 3" />
+                                </svg>
+                              )}
                             </span>
                             <span>UPI / BANK</span>
                           </span>
-                          <span className="inline-flex items-center gap-2 font-bold text-slate-900 ml-2">
-                            <span style={{ display: 'inline-block', width: '14px', height: '14px', border: '1.5px solid #0f172a', verticalAlign: 'middle', position: 'relative', backgroundColor: '#ffffff' }}>
-                              {isCash && <span style={{ position: 'absolute', top: '2px', left: '2px', width: '7px', height: '7px', backgroundColor: '#0f172a' }} />}
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#333333] ml-2">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '12px', height: '12px', border: '1.2px solid #333333', verticalAlign: 'middle', backgroundColor: '#ffffff' }}>
+                              {isCash && (
+                                <svg className="w-2.5 h-2.5 text-[#333333]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <polyline points="2 6 4.5 9 10 3" />
+                                </svg>
+                              )}
                             </span>
                             <span>CASH</span>
                           </span>
                         </div>
-                        <div className="font-extrabold text-slate-900 tracking-wider uppercase">
-                          TRANSACTION DATE &nbsp; {receiptEditState.transactionDate}
+                        <div className="font-extrabold text-[#333333] tracking-wider uppercase">
+                          TRANSACTION DATE &nbsp; <span className="font-semibold text-[#999999]">{receiptEditState.transactionDate}</span>
                         </div>
                       </div>
 
                       {/* Computer-generated payment notice matching reference */}
-                      <div className="text-[10.5px] text-slate-500 font-medium text-right mt-2.5">
+                      <div className="text-[9.5px] text-[#666666] font-medium text-right mt-1">
                         **This is computer generated payment proof, no signature required
                       </div>
-                      {/* Divider under payment notice */}
-                      <div style={{ borderBottom: '1.2px solid #CBD5E1', marginTop: '12px', marginBottom: '26px' }} />
+                      {/* Divider line 1 under payment notice matching CorelDRAW 40% black */}
+                      <div style={{ borderBottom: '0.75px solid #999999', marginTop: '12px', marginBottom: '10px' }} />
 
                       {/* 5. REFUND POLICY */}
-                      <div className="mb-6">
+                      <div>
                         <div
-                          className="text-[13px] font-extrabold tracking-wider uppercase mb-1.5"
-                          style={{ color: '#C53030' }}
+                          className="text-[11.5px] font-extrabold tracking-wider uppercase mb-1"
+                          style={{ color: '#C8102E' }}
                         >
                           {receiptEditState.refundPolicyTitle}
                         </div>
-                        <p className="text-[11.5px] text-slate-700 leading-relaxed font-normal whitespace-pre-line">
-                          {receiptEditState.refundPolicyText}
+                        <p className="text-[10px] text-[#666666] leading-[1.38] font-normal" style={{ maxWidth: '620px' }}>
+                          Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!
                         </p>
                       </div>
+
+                      {/* Divider line 2 under refund policy matching CorelDRAW 40% black */}
+                      <div style={{ borderBottom: '0.75px solid #999999', marginTop: '8px', marginBottom: '10px' }} />
 
                       {/* 6. FEE STRUCTURE SECTION */}
                       <div>
                         <div
-                          className="text-[13px] font-extrabold tracking-wider uppercase mb-2"
-                          style={{ color: '#C53030' }}
+                          className="text-[11.5px] font-extrabold tracking-wider uppercase mb-1.5"
+                          style={{ color: '#C8102E' }}
                         >
                           {receiptEditState.feeStructureTitle}
                         </div>
 
                         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
                           {/* Left: Fee Structure Rates Table */}
-                          <table style={{ width: '320px', borderCollapse: 'collapse', fontSize: '11px', textAlign: 'left', borderTop: '1.8px solid #0f172a', borderBottom: '1.8px solid #0f172a' }}>
+                          <table style={{ width: '260px', borderCollapse: 'collapse', fontSize: '9.5px', textAlign: 'left', borderTop: '0.75px solid #000000', borderBottom: '0.75px solid #000000' }}>
                             <thead>
-                              <tr style={{ borderBottom: '1.5px solid #0f172a', height: '26px', color: '#0f172a' }}>
-                                <th style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', width: '53%', fontWeight: '800' }}>DURATION</th>
-                                <th style={{ padding: '3px 10px', width: '47%', fontWeight: '800' }}>PRICE</th>
+                              <tr style={{ borderBottom: '0.75px solid #000000', height: '21px', color: '#333333' }}>
+                                <th style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', width: '51%', fontWeight: '800' }}>DURATION</th>
+                                <th style={{ padding: '2px 8px', width: '49%', fontWeight: '800', textAlign: 'left' }}>PRICE</th>
                               </tr>
                             </thead>
-                            <tbody style={{ color: '#1e293b' }}>
-                              <tr style={{ height: '24px' }}>
-                                <td style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', fontWeight: '500' }}>1 DAY</td>
-                                <td style={{ padding: '3px 10px', fontWeight: '700', color: '#0f172a' }}>₹ 500/-</td>
+                            <tbody style={{ color: '#333333' }}>
+                              <tr style={{ height: '21px' }}>
+                                <td style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', fontWeight: '500' }}>1 DAY</td>
+                                <td style={{ padding: '2px 8px', fontWeight: '700', textAlign: 'left' }}>₹ 500/-</td>
                               </tr>
-                              <tr style={{ height: '24px' }}>
-                                <td style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', fontWeight: '500' }}>2 TO 5 DAYS</td>
-                                <td style={{ padding: '3px 10px', fontWeight: '700', color: '#0f172a' }}>₹ 350/- Per Day</td>
+                              <tr style={{ height: '21px' }}>
+                                <td style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', fontWeight: '500' }}>2 TO 5 DAYS</td>
+                                <td style={{ padding: '2px 8px', fontWeight: '700', textAlign: 'left' }}>₹ 350/- Per Day</td>
                               </tr>
-                              <tr style={{ height: '24px' }}>
-                                <td style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', fontWeight: '500' }}>5 TO 10 DAYS</td>
-                                <td style={{ padding: '3px 10px', fontWeight: '700', color: '#0f172a' }}>₹ 2500/-</td>
+                              <tr style={{ height: '21px' }}>
+                                <td style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', fontWeight: '500' }}>5 TO 10 DAYS</td>
+                                <td style={{ padding: '2px 8px', fontWeight: '700', textAlign: 'left' }}>₹ 2500/-</td>
                               </tr>
-                              <tr style={{ height: '24px' }}>
-                                <td style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', fontWeight: '500' }}>10 TO 15 DAYS</td>
-                                <td style={{ padding: '3px 10px', fontWeight: '700', color: '#0f172a' }}>₹ 3500/-</td>
+                              <tr style={{ height: '21px' }}>
+                                <td style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', fontWeight: '500' }}>10 TO 15 DAYS</td>
+                                <td style={{ padding: '2px 8px', fontWeight: '700', textAlign: 'left' }}>₹ 3500/-</td>
                               </tr>
-                              <tr style={{ height: '24px' }}>
-                                <td style={{ padding: '3px 10px', borderRight: '1.5px solid #0f172a', fontWeight: '500' }}>15 TO 20 DAYS</td>
-                                <td style={{ padding: '3px 10px', fontWeight: '700', color: '#0f172a' }}>₹ 4500/-</td>
+                              <tr style={{ height: '21px' }}>
+                                <td style={{ padding: '2px 8px', borderRight: '0.75px solid #000000', fontWeight: '500' }}>15 TO 20 DAYS</td>
+                                <td style={{ padding: '2px 8px', fontWeight: '700', textAlign: 'left' }}>₹ 4500/-</td>
                               </tr>
                             </tbody>
                           </table>
@@ -1343,13 +1333,13 @@ export const FeeReceiptsPage: React.FC = () => {
                           {receiptEditState.showSealAndSignature && (
                             <div className="w-full sm:w-[45%] flex items-end justify-between pt-1 self-stretch">
                               <div className="flex flex-col items-center">
-                                <ZellaHostelSeal className="w-16 h-16" />
+                                <ZellaHostelSeal className="w-14 h-14" />
                               </div>
                               <div className="text-right">
-                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-900">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#12214B]">
                                   AUTHORIZED SIGNATORY
                                 </div>
-                                <div className="text-[10px] font-semibold text-slate-700 mt-0.5">
+                                <div className="text-[9px] font-semibold text-[#666666] mt-0.5">
                                   Zella Ladies Hostel Administration
                                 </div>
                               </div>
@@ -1358,36 +1348,48 @@ export const FeeReceiptsPage: React.FC = () => {
                         </div>
 
                         {/* Package Types & Food inclusion notice matching reference */}
-                        <div className="mt-4 text-[12px] leading-snug">
-                          <div className="font-extrabold text-slate-900 uppercase tracking-wide">
+                        <div style={{ marginTop: '10px' }}>
+                          <div className="text-[11.5px] font-extrabold text-[#12214B] uppercase tracking-wide leading-tight">
                             WE OFFER 20 TO 30 DAY PACKAGES IN TWO TYPES
                           </div>
-                          <div className="font-bold text-slate-900 mt-1">
+                          <div className="text-[11px] font-bold text-[#000000] mt-0.5 leading-tight">
                             ₹ 5000/- (Upper Bed) &nbsp; | &nbsp; ₹ 5500/- (Bottom Bed)
                           </div>
-                          <div className="font-extrabold text-[#D81B60] uppercase tracking-wide mt-1">
+                          <div className="text-[11.5px] font-extrabold text-[#E4036A] uppercase tracking-wide mt-0.5 leading-tight">
                             ALL PACKAGES INCLUDE FOUR TIMES FOOD A DAY
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* 7. EXACT TWO-TIER FOOTER: PINK STRIP + NAVY BOTTOM FOOTER ACROSS FULL WIDTH */}
-                    <div className="w-full shrink-0 flex flex-col m-0 p-0">
-                      {/* Top Pink Horizontal Strip */}
+                    {/* 7. EXACT TWO-TIER FOOTER: PINK STRIP + NAVY BOTTOM FOOTER PINNED TO BOTTOM */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        width: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        margin: 0,
+                        padding: 0,
+                      }}
+                    >
+                      {/* Top Pink Horizontal Strip (CorelDRAW 4.95pt -> 6.6px) */}
                       <div
                         style={{
                           width: '100%',
-                          height: '8px',
-                          backgroundColor: '#D81B60',
+                          height: '6.6px',
+                          backgroundColor: '#E4036A',
                         }}
                       />
-                      {/* Navy Bottom Footer */}
+                      {/* Navy Bottom Footer (CorelDRAW 26.27pt -> 35px) */}
                       <div
                         style={{
                           width: '100%',
-                          height: '42px',
-                          backgroundColor: '#0B1A42',
+                          height: '35px',
+                          backgroundColor: '#12214B',
                         }}
                       />
                     </div>
