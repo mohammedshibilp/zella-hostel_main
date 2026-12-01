@@ -9,7 +9,7 @@ from app.models.guest import Guest
 from app.models.room import Room, Bed
 from app.models.package import Package
 from app.models.admission import Admission
-from app.models.finance import AccountTransaction
+from app.models.finance import AccountTransaction, FeeReceipt
 from app.schemas.admission import (
     AdmissionCreate,
     AdmissionUpdate,
@@ -210,3 +210,72 @@ def checkout_admission(
     db.commit()
     db.refresh(admission)
     return _enrich_admission_response(admission)
+
+
+@router.delete("/{admission_id}", status_code=status.HTTP_200_OK)
+def delete_admission(
+    admission_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff_or_admin)
+):
+    admission = db.query(Admission).filter(Admission.id == admission_id).first()
+    if not admission:
+        raise HTTPException(status_code=404, detail="Admission not found")
+
+    guest = admission.guest
+    room_num = admission.room.room_number if admission.room else None
+
+    # If active, release the assigned bed and update room availability
+    if admission.status == "Active":
+        bed = db.query(Bed).filter(Bed.id == admission.bed_id).first()
+        if bed:
+            bed.is_occupied = False
+            bed.status = "Available"
+        room = db.query(Room).filter(Room.id == admission.room_id).first()
+        if room and room.status == "Full":
+            room.status = "Available"
+
+    # Detach any fee receipts linked to this admission while preserving printed name/room
+    adm_receipts = db.query(FeeReceipt).filter(FeeReceipt.admission_id == admission.id).all()
+    for r in adm_receipts:
+        if guest and not r.guest_name:
+            r.guest_name = guest.name
+        if room_num and not r.manual_room:
+            r.manual_room = room_num
+        r.admission_id = None
+
+    other_admissions_count = 0
+    if guest:
+        other_admissions_count = db.query(Admission).filter(
+            Admission.guest_id == guest.id,
+            Admission.id != admission.id
+        ).count()
+
+    db.delete(admission)
+    db.flush()
+
+    # If the guest has no other admission history, remove the guest record cleanly too
+    if guest and other_admissions_count == 0:
+        guest_receipts = db.query(FeeReceipt).filter(FeeReceipt.guest_id == guest.id).all()
+        for r in guest_receipts:
+            if not r.guest_name:
+                r.guest_name = guest.name
+            if room_num and not r.manual_room:
+                r.manual_room = room_num
+            r.guest_id = None
+
+        guest_txs = db.query(AccountTransaction).filter(AccountTransaction.guest_id == guest.id).all()
+        for tx in guest_txs:
+            tx.guest_id = None
+
+        db.flush()
+        db.delete(guest)
+    elif guest:
+        remaining_active = db.query(Admission).filter(
+            Admission.guest_id == guest.id,
+            Admission.status == "Active"
+        ).count()
+        guest.status = "Active" if remaining_active > 0 else "Vacated"
+
+    db.commit()
+    return {"message": "Admission and resident record deleted successfully"}

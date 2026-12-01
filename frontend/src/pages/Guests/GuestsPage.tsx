@@ -6,7 +6,8 @@ import { DataTable, Column } from '../../components/DataTable';
 import { StatusBadge } from '../../components/StatusBadge';
 import { LoadingState } from '../../components/LoadingState';
 import { Modal } from '../../components/Modal';
-import { Search, DoorOpen, Phone, Mail, Shield } from 'lucide-react';
+import { Button } from '../../components/Button';
+import { Search, DoorOpen, Phone, Mail, Shield, Trash2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
 export const GuestsPage: React.FC = () => {
@@ -15,8 +16,10 @@ export const GuestsPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
+  const [guestToDelete, setGuestToDelete] = useState<Guest | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
-  const { error: toastError } = useToast();
+  const { success, error: toastError } = useToast();
 
   const loadData = async () => {
     try {
@@ -40,6 +43,24 @@ export const GuestsPage: React.FC = () => {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     loadData();
+  };
+
+  const handleDeleteGuest = async () => {
+    if (!guestToDelete) return;
+    setIsDeleting(true);
+    try {
+      await guestService.deleteGuest(guestToDelete.id);
+      success(`Guest ${guestToDelete.name} deleted successfully!`, 'Deleted');
+      if (selectedGuest?.id === guestToDelete.id) {
+        setSelectedGuest(null);
+      }
+      setGuestToDelete(null);
+      loadData();
+    } catch (err: any) {
+      toastError(err.response?.data?.detail || 'Failed to delete guest', 'Error');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const columns: Column<Guest>[] = [
@@ -92,15 +113,25 @@ export const GuestsPage: React.FC = () => {
       accessor: (item) => <StatusBadge status={item.status} />,
     },
     {
-      header: 'View',
+      header: 'Actions',
       align: 'right',
       accessor: (item) => (
-        <button
-          onClick={() => setSelectedGuest(item)}
-          className="text-xs font-semibold text-primary hover:underline"
-        >
-          Details
-        </button>
+        <div className="flex items-center justify-end gap-2">
+          <button
+            onClick={() => setSelectedGuest(item)}
+            className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg transition-colors"
+          >
+            Details
+          </button>
+          <button
+            onClick={() => setGuestToDelete(item)}
+            className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors"
+            title="Delete Guest"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
+        </div>
       ),
     },
   ];
@@ -222,8 +253,43 @@ export const GuestsPage: React.FC = () => {
                 </div>
               )}
             </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                variant="danger"
+                icon={<Trash2 className="w-4 h-4" />}
+                onClick={() => setGuestToDelete(selectedGuest)}
+              >
+                Delete Guest
+              </Button>
+            </div>
           </div>
         )}
+      </Modal>
+
+      {/* DELETE GUEST CONFIRMATION MODAL */}
+      <Modal
+        isOpen={!!guestToDelete}
+        onClose={() => setGuestToDelete(null)}
+        title="Delete Guest"
+        maxWidth="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-slate-600">
+            Are you sure you want to permanently delete <strong>{guestToDelete?.name}</strong>?
+            {guestToDelete?.status === 'Active' &&
+              ' Their currently occupied bed will also be released and marked vacant.'}
+          </p>
+
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setGuestToDelete(null)} className="w-full sm:w-auto">
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDeleteGuest} isLoading={isDeleting} className="w-full sm:w-auto">
+              Delete Permanently
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

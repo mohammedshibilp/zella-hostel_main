@@ -7,6 +7,8 @@ from app.api.deps import require_staff_or_admin
 from app.models.user import User
 from app.models.guest import Guest
 from app.models.admission import Admission
+from app.models.room import Room, Bed
+from app.models.finance import FeeReceipt, AccountTransaction
 from app.schemas.guest import GuestCreate, GuestUpdate, GuestResponse
 from app.utils.billing import calculate_cycle_for_date
 
@@ -124,3 +126,50 @@ def update_guest(
     db.commit()
     db.refresh(guest)
     return _build_guest_response(guest, db)
+
+
+@router.delete("/{guest_id}", status_code=status.HTTP_200_OK)
+def delete_guest(
+    guest_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff_or_admin)
+):
+    guest = db.query(Guest).filter(Guest.id == guest_id).first()
+    if not guest:
+        raise HTTPException(status_code=404, detail="Guest not found")
+
+    # Release any currently occupied beds from active admissions
+    active_admissions = db.query(Admission).filter(
+        Admission.guest_id == guest.id,
+        Admission.status == "Active"
+    ).all()
+    last_room_num = None
+    for adm in active_admissions:
+        if adm.room and not last_room_num:
+            last_room_num = adm.room.room_number
+        bed = db.query(Bed).filter(Bed.id == adm.bed_id).first()
+        if bed:
+            bed.is_occupied = False
+            bed.status = "Available"
+        room = db.query(Room).filter(Room.id == adm.room_id).first()
+        if room and room.status == "Full":
+            room.status = "Available"
+
+    # Detach fee receipts and ledger transactions while preserving guest name on receipts
+    receipts = db.query(FeeReceipt).filter(FeeReceipt.guest_id == guest.id).all()
+    for r in receipts:
+        if not r.guest_name:
+            r.guest_name = guest.name
+        if last_room_num and not r.manual_room:
+            r.manual_room = last_room_num
+        r.guest_id = None
+        r.admission_id = None
+
+    txs = db.query(AccountTransaction).filter(AccountTransaction.guest_id == guest.id).all()
+    for tx in txs:
+        tx.guest_id = None
+
+    db.flush()
+    db.delete(guest)
+    db.commit()
+    return {"message": "Guest deleted successfully"}

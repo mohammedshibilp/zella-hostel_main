@@ -13,7 +13,7 @@ import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { useToast } from '../../context/ToastContext';
 import { calculateBillingPeriod, formatDateDDMMYYYY } from '../../utils/billing';
-import { Plus, UserCheck, DoorOpen, Calendar, LogOut, Clock } from 'lucide-react';
+import { Plus, UserCheck, DoorOpen, Calendar, LogOut, Clock, Trash2 } from 'lucide-react';
 
 export const AdmissionsPage: React.FC = () => {
   const [admissions, setAdmissions] = useState<Admission[]>([]);
@@ -24,6 +24,7 @@ export const AdmissionsPage: React.FC = () => {
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState<boolean>(false);
   const [selectedAdmission, setSelectedAdmission] = useState<Admission | null>(null);
   const [checkoutNotes, setCheckoutNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -188,6 +189,25 @@ export const AdmissionsPage: React.FC = () => {
     }
   };
 
+  const handleDeleteSubmit = async () => {
+    if (!selectedAdmission) return;
+    setIsSubmitting(true);
+    try {
+      await admissionService.deleteAdmission(selectedAdmission.id);
+      success(
+        `Guest ${selectedAdmission.guest?.name || ''} deleted successfully!`,
+        'Deleted'
+      );
+      setIsDeleteOpen(false);
+      setSelectedAdmission(null);
+      loadData();
+    } catch (err: any) {
+      toastError(err.response?.data?.detail || 'Failed to delete guest admission', 'Error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const columns: Column<Admission>[] = [
     {
       header: 'Guest Name',
@@ -234,7 +254,7 @@ export const AdmissionsPage: React.FC = () => {
       header: 'Actions',
       align: 'right',
       accessor: (item) => (
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end gap-2">
           {item.status === 'Active' && (
             <button
               onClick={() => {
@@ -242,12 +262,23 @@ export const AdmissionsPage: React.FC = () => {
                 setCheckoutNotes('');
                 setIsCheckoutOpen(true);
               }}
-              className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1 text-xs font-bold text-amber-700 hover:bg-amber-50 border border-amber-200 rounded-lg flex items-center gap-1 transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Checkout</span>
             </button>
           )}
+          <button
+            onClick={() => {
+              setSelectedAdmission(item);
+              setIsDeleteOpen(true);
+            }}
+            className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors"
+            title="Delete Guest Admission"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
         </div>
       ),
     },
@@ -516,6 +547,34 @@ export const AdmissionsPage: React.FC = () => {
             </Button>
             <Button variant="danger" onClick={handleCheckoutSubmit} isLoading={isSubmitting} className="w-full sm:w-auto">
               Confirm Checkout
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* DELETE ADMISSION / GUEST CONFIRMATION MODAL */}
+      <Modal
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        title="Delete Resident / Admission"
+        maxWidth="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-slate-600">
+            Are you sure you want to permanently delete{' '}
+            <strong>{selectedAdmission?.guest?.name}</strong> (Room{' '}
+            <strong>{selectedAdmission?.room?.room_number}</strong> • Bed{' '}
+            <strong>{selectedAdmission?.bed?.bed_number}</strong>)?
+            {selectedAdmission?.status === 'Active' &&
+              ' Their assigned bed will be immediately released and marked vacant.'}
+          </p>
+
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-4 border-t border-slate-100">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} className="w-full sm:w-auto">
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={handleDeleteSubmit} isLoading={isSubmitting} className="w-full sm:w-auto">
+              Delete Permanently
             </Button>
           </div>
         </div>

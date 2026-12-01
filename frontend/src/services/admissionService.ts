@@ -19,4 +19,8 @@ export const admissionService = {
     });
     return response.data;
   },
+
+  async deleteAdmission(admissionId: number): Promise<void> {
+    await api.delete(`/admissions/${admissionId}`);
+  },
 };

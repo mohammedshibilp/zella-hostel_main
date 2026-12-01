@@ -21,4 +21,8 @@ export const guestService = {
     const response = await api.put(`/guests/${id}`, guestData);
     return response.data;
   },
+
+  async deleteGuest(id: number): Promise<void> {
+    await api.delete(`/guests/${id}`);
+  },
 };
