@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,6 +15,7 @@ from app.schemas.auth import (
     UserResponse,
     UserCreate,
     PasswordChangeRequest,
+    DeveloperAccessRequest,
 )
 from app.api.deps import get_current_user, require_admin
 
@@ -94,6 +96,19 @@ def change_password(
     current_user.hashed_password = get_password_hash(data.new_password)
     db.commit()
     return {"message": "Password updated successfully"}
+
+
+@router.post("/verify-developer")
+def verify_developer_access(
+    data: DeveloperAccessRequest,
+    current_user: User = Depends(get_current_user)
+):
+    if not secrets.compare_digest(data.password.strip(), settings.DEVELOPER_PASSWORD):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Incorrect developer password"
+        )
+    return {"unlocked": True, "message": "Developer access granted"}
 
 
 @router.get("/users", response_model=List[UserResponse])

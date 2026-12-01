@@ -39,7 +39,7 @@ export const LoginPage: React.FC = () => {
     try {
       await login(cleanEmail, cleanPassword);
       success('Welcome back! You have successfully signed in.', 'Authentication Successful');
-      navigate('/dashboard');
+      navigate('/fee-receipts');
     } catch (err: any) {
       console.error('Login submission failed:', err);
       let msg = 'Invalid email or password. Please try again.';

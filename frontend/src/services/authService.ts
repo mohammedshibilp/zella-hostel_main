@@ -26,4 +26,9 @@ export const authService = {
     const response = await api.post('/auth/users', userData);
     return response.data;
   },
+
+  async verifyDeveloperPassword(password: string): Promise<{ unlocked: boolean; message: string }> {
+    const response = await api.post('/auth/verify-developer', { password });
+    return response.data;
+  },
 };

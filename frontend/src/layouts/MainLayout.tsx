@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { Modal } from '../components/Modal';
+import { Button } from '../components/Button';
 import {
   LayoutGrid,
   User,
@@ -16,6 +19,10 @@ import {
   LogOut,
   Menu,
   X,
+  Lock,
+  Unlock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import zellaLogo from '../assets/zella_logo.png';
 import zellaIcon from '../assets/zella_icon.png';
@@ -24,20 +31,21 @@ interface NavItem {
   name: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
+  developerOnly?: boolean;
 }
 
 const navItems: NavItem[] = [
-  { name: 'Dashboard', path: '/dashboard', icon: LayoutGrid },
-  { name: 'Enquiries', path: '/enquiries', icon: User },
-  { name: 'Booking', path: '/bookings', icon: Calendar },
-  { name: 'Admission', path: '/admissions', icon: UserPlus },
-  { name: 'Rooms', path: '/rooms', icon: DoorClosed },
-  { name: 'Attendance', path: '/attendance', icon: CheckCircle2 },
-  { name: 'Rent List', path: '/guests', icon: Banknote },
-  { name: 'Receipt', path: '/fee-receipts', icon: IndianRupee },
-  { name: 'Accounts', path: '/accounts', icon: CreditCard },
-  { name: 'Others', path: '/others', icon: Layers },
-  { name: 'Settings', path: '/settings', icon: Settings },
+  { name: 'Dashboard', path: '/dashboard', icon: LayoutGrid, developerOnly: true },
+  { name: 'Enquiries', path: '/enquiries', icon: User, developerOnly: true },
+  { name: 'Booking', path: '/bookings', icon: Calendar, developerOnly: true },
+  { name: 'Admission', path: '/admissions', icon: UserPlus, developerOnly: true },
+  { name: 'Rooms', path: '/rooms', icon: DoorClosed, developerOnly: true },
+  { name: 'Attendance', path: '/attendance', icon: CheckCircle2, developerOnly: true },
+  { name: 'Rent List', path: '/guests', icon: Banknote, developerOnly: true },
+  { name: 'Receipt', path: '/fee-receipts', icon: IndianRupee, developerOnly: false },
+  { name: 'Accounts', path: '/accounts', icon: CreditCard, developerOnly: true },
+  { name: 'Others', path: '/others', icon: Layers, developerOnly: true },
+  { name: 'Settings', path: '/settings', icon: Settings, developerOnly: true },
 ];
 
 const getPageTitle = (pathname: string): string => {
@@ -57,12 +65,21 @@ const getPageTitle = (pathname: string): string => {
 };
 
 export const MainLayout: React.FC = () => {
-  const { logout } = useAuth();
+  const { logout, isDeveloperUnlocked, unlockDeveloper, lockDeveloper } = useAuth();
+  const { success, info } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [isMobileOpen, setIsMobileOpen] = useState<boolean>(false);
+
+  // Developer Password Modal State
+  const [isDevModalOpen, setIsDevModalOpen] = useState<boolean>(false);
+  const [pendingDevItem, setPendingDevItem] = useState<NavItem | null>(null);
+  const [devPassword, setDevPassword] = useState<string>('');
+  const [showDevPassword, setShowDevPassword] = useState<boolean>(false);
+  const [devError, setDevError] = useState<string | null>(null);
+  const [isVerifyingDev, setIsVerifyingDev] = useState<boolean>(false);
 
   // Lock body scroll while mobile drawer is open
   useEffect(() => {
@@ -85,15 +102,78 @@ export const MainLayout: React.FC = () => {
     navigate('/login');
   };
 
+  const handleLockedItemClick = (item: NavItem) => {
+    setPendingDevItem(item);
+    setDevPassword('');
+    setDevError(null);
+    setShowDevPassword(false);
+    setIsDevModalOpen(true);
+  };
+
+  const handleDevUnlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!devPassword.trim()) {
+      setDevError('Please enter the developer password.');
+      return;
+    }
+    setIsVerifyingDev(true);
+    setDevError(null);
+    try {
+      await unlockDeveloper(devPassword);
+      setIsDevModalOpen(false);
+      setIsMobileOpen(false);
+      success('Developer access unlocked for all sections.', 'Developer Mode Active');
+      if (pendingDevItem) {
+        navigate(pendingDevItem.path);
+      }
+    } catch (err: any) {
+      setDevError(err.response?.data?.detail || 'Incorrect developer password. Access denied.');
+    } finally {
+      setIsVerifyingDev(false);
+    }
+  };
+
+  const handleRelockDeveloper = () => {
+    lockDeveloper();
+    navigate('/fee-receipts');
+    info('Developer sections are now locked.', 'Developer Mode Locked');
+  };
+
   const renderNavList = (isMobile: boolean = false) => (
     <div className="flex flex-col gap-1 py-1 font-inter">
       {navItems.map((item) => {
         const Icon = item.icon;
+        const isLocked = !!item.developerOnly && !isDeveloperUnlocked;
         const isActive =
-          location.pathname === item.path ||
-          location.pathname.startsWith(`${item.path}/`) ||
-          (item.path === '/guests' && location.pathname.startsWith('/rent-list')) ||
-          (item.path === '/fee-receipts' && location.pathname.startsWith('/receipt'));
+          !isLocked &&
+          (location.pathname === item.path ||
+            location.pathname.startsWith(`${item.path}/`) ||
+            (item.path === '/guests' && location.pathname.startsWith('/rent-list')) ||
+            (item.path === '/fee-receipts' && location.pathname.startsWith('/receipt')));
+
+        if (isLocked) {
+          return (
+            <button
+              key={item.path}
+              type="button"
+              onClick={() => handleLockedItemClick(item)}
+              title={isCollapsed && !isMobile ? `${item.name} (Developer Only)` : 'Developer access required'}
+              className={`group flex items-center justify-between gap-3 px-3.5 rounded-xl text-[13.5px] transition-all duration-150 w-full text-left cursor-pointer ${
+                isMobile ? 'py-3 min-h-[42px]' : 'py-2.5'
+              } text-slate-400 hover:text-slate-600 hover:bg-slate-50/70 font-normal ${
+                isCollapsed && !isMobile ? 'justify-center px-2' : ''
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon className="w-[18px] h-[18px] shrink-0 text-slate-300 group-hover:text-slate-500 transition-colors" />
+                {(!isCollapsed || isMobile) && <span className="truncate">{item.name}</span>}
+              </span>
+              {(!isCollapsed || isMobile) && (
+                <Lock className="w-3.5 h-3.5 shrink-0 text-slate-300 group-hover:text-slate-500" />
+              )}
+            </button>
+          );
+        }
 
         return (
           <NavLink
@@ -243,6 +323,19 @@ export const MainLayout: React.FC = () => {
               {getPageTitle(location.pathname)}
             </h1>
           </div>
+
+          {isDeveloperUnlocked && (
+            <button
+              type="button"
+              onClick={handleRelockDeveloper}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+              title="Re-lock developer-only sections"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Developer Mode</span>
+              <span className="text-amber-600">• Lock</span>
+            </button>
+          )}
         </header>
 
         {/* Page Content Viewport */}
@@ -250,6 +343,80 @@ export const MainLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+
+      {/* DEVELOPER PASSWORD MODAL */}
+      <Modal
+        isOpen={isDevModalOpen}
+        onClose={() => setIsDevModalOpen(false)}
+        title="Developer Access Required"
+        subtitle={
+          pendingDevItem
+            ? `"${pendingDevItem.name}" is restricted to Developer access`
+            : 'Enter developer password to unlock all modules'
+        }
+        maxWidth="sm"
+      >
+        <form onSubmit={handleDevUnlockSubmit} className="flex flex-col gap-4">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Only the <strong>Receipt</strong> module is enabled for standard access. Enter the developer password to open{' '}
+            <strong>{pendingDevItem?.name || 'this section'}</strong> and unlock all sidebar modules.
+          </p>
+
+          {devError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {devError}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="dev-access-password"
+              className="text-xs font-semibold text-slate-700 uppercase tracking-wider"
+            >
+              Developer Password
+            </label>
+            <div className="relative flex items-center">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+              <input
+                id="dev-access-password"
+                type={showDevPassword ? 'text' : 'password'}
+                value={devPassword}
+                onChange={(e) => setDevPassword(e.target.value)}
+                placeholder="Enter developer password..."
+                autoFocus
+                className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white pl-10 pr-10 py-2.5 text-sm text-navy-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+              />
+              <button
+                type="button"
+                onClick={() => setShowDevPassword(!showDevPassword)}
+                className="absolute right-3 text-slate-400 hover:text-slate-600 p-1"
+                tabIndex={-1}
+              >
+                {showDevPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setIsDevModalOpen(false)}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              isLoading={isVerifyingDev}
+              className="w-full sm:w-auto"
+            >
+              Unlock Section
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

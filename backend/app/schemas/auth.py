@@ -49,3 +49,7 @@ class UserResponse(UserBase):
 class PasswordChangeRequest(BaseModel):
     old_password: str
     new_password: str
+
+
+class DeveloperAccessRequest(BaseModel):
+    password: str

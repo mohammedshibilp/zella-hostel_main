@@ -35,9 +35,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
   }
 
   if (adminOnly && !isAdmin) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/fee-receipts" replace />;
   }
 
+  return <>{children}</>;
+};
+
+const DeveloperRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isDeveloperUnlocked } = useAuth();
+  if (!isDeveloperUnlocked) {
+    return <Navigate to="/fee-receipts" replace />;
+  }
   return <>{children}</>;
 };
 
@@ -54,23 +62,100 @@ export const AppRoutes: React.FC = () => {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="enquiries" element={<EnquiriesPage />} />
-        <Route path="admissions" element={<AdmissionsPage />} />
-        <Route path="guests" element={<GuestsPage />} />
-        <Route path="rent-list" element={<GuestsPage />} />
-        <Route path="bookings" element={<BookingsPage />} />
-        <Route path="rooms" element={<RoomsPage />} />
-        <Route path="attendance" element={<AttendancePage />} />
+        <Route index element={<Navigate to="/fee-receipts" replace />} />
+        <Route
+          path="dashboard"
+          element={
+            <DeveloperRoute>
+              <DashboardPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="enquiries"
+          element={
+            <DeveloperRoute>
+              <EnquiriesPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="admissions"
+          element={
+            <DeveloperRoute>
+              <AdmissionsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="guests"
+          element={
+            <DeveloperRoute>
+              <GuestsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="rent-list"
+          element={
+            <DeveloperRoute>
+              <GuestsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="bookings"
+          element={
+            <DeveloperRoute>
+              <BookingsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="rooms"
+          element={
+            <DeveloperRoute>
+              <RoomsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="attendance"
+          element={
+            <DeveloperRoute>
+              <AttendancePage />
+            </DeveloperRoute>
+          }
+        />
         <Route path="fee-receipts" element={<FeeReceiptsPage />} />
         <Route path="receipt" element={<FeeReceiptsPage />} />
-        <Route path="accounts" element={<AccountsPage />} />
-        <Route path="others" element={<OthersPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route
+          path="accounts"
+          element={
+            <DeveloperRoute>
+              <AccountsPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="others"
+          element={
+            <DeveloperRoute>
+              <OthersPage />
+            </DeveloperRoute>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <DeveloperRoute>
+              <SettingsPage />
+            </DeveloperRoute>
+          }
+        />
       </Route>
 
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/fee-receipts" replace />} />
     </Routes>
   );
 };

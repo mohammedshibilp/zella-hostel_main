@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     STAFF_EMAIL: str = "staff@zellahostel.com"
     STAFF_PASSWORD: str = "Staff@12345"
 
+    # Developer Access Password (protects non-receipt sidebar sections)
+    DEVELOPER_PASSWORD: str = "ZellaDev@2026"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
