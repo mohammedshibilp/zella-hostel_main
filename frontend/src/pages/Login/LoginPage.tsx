@@ -28,11 +28,10 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    // Validation: allow 'admin', 'zella', or standard email addresses
-    const isMockUser = cleanEmail === 'admin' || cleanEmail === 'zella';
+    // Basic email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!isMockUser && !emailRegex.test(cleanEmail)) {
-      setError('Please enter a valid username (admin / zella) or email address.');
+    if (!emailRegex.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
@@ -144,13 +143,13 @@ export const LoginPage: React.FC = () => {
 
           {/* Form */}
           <form onSubmit={handleSubmit} noValidate className="flex flex-col">
-            {/* Username or Email Address Field */}
+            {/* Email Address Field */}
             <div className="mb-4">
               <label
                 htmlFor="email"
                 className="block text-[13px] sm:text-[14px] font-semibold text-[#172B55] mb-1.5 sm:mb-2"
               >
-                Username or Email Address
+                Email Address
               </label>
               <div className="relative flex items-center">
                 <Mail
@@ -159,12 +158,12 @@ export const LoginPage: React.FC = () => {
                 />
                 <input
                   id="email"
-                  type="text"
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin or zella (or email address)"
+                  placeholder="Enter your email address"
                   className="w-full h-[50px] pl-11 pr-4 bg-white border border-[#DCE3EE] rounded-[10px] text-base sm:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
-                  autoComplete="username"
+                  autoComplete="email"
                   required
                 />
               </div>

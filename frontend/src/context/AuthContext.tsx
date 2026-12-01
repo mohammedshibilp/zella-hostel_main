@@ -13,17 +13,7 @@ interface AuthContextType extends AuthState {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('hostel_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
+  const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('hostel_token'));
   const [role, setRole] = useState<UserRole | null>(() => (localStorage.getItem('hostel_role') as UserRole) || null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -38,40 +28,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshUser = async () => {
-    const currentToken = localStorage.getItem('hostel_token');
-    if (currentToken?.startsWith('temp-mock-token-')) {
-      const saved = localStorage.getItem('hostel_user');
-      const savedRole = (localStorage.getItem('hostel_role') as UserRole) || 'ADMIN';
-      if (saved) {
-        try {
-          setUser(JSON.parse(saved));
-          setRole(savedRole);
-          setIsLoading(false);
-          return;
-        } catch {
-          // ignore parse error
-        }
-      }
-      const fallbackUser: User = {
-        id: savedRole === 'STAFF' ? 2 : 1,
-        email: savedRole === 'STAFF' ? 'staff@zellahostel.com' : 'admin@zellahostel.com',
-        full_name: savedRole === 'STAFF' ? 'Zella Staff' : 'Hostel Administrator',
-        role: savedRole,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      };
-      setUser(fallbackUser);
-      setRole(savedRole);
-      setIsLoading(false);
-      return;
-    }
-
     try {
       const currentUser = await authService.getCurrentUser();
       setUser(currentUser);
       setRole(currentUser.role);
       localStorage.setItem('hostel_role', currentUser.role);
-      localStorage.setItem('hostel_user', JSON.stringify(currentUser));
     } catch (err) {
       logout();
     } finally {
@@ -107,16 +68,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(immediateUser);
       localStorage.setItem('hostel_user', JSON.stringify(immediateUser));
 
-      if (!data.access_token.startsWith('temp-mock-token-')) {
-        try {
-          const currentUser = await authService.getCurrentUser();
-          if (currentUser) {
-            setUser(currentUser);
-            localStorage.setItem('hostel_user', JSON.stringify(currentUser));
-          }
-        } catch (err) {
-          console.warn('Background sync of /auth/me deferred:', err);
+      try {
+        const currentUser = await authService.getCurrentUser();
+        if (currentUser) {
+          setUser(currentUser);
+          localStorage.setItem('hostel_user', JSON.stringify(currentUser));
         }
+      } catch (err) {
+        console.warn('Background sync of /auth/me deferred:', err);
       }
     } finally {
       setIsLoading(false);
