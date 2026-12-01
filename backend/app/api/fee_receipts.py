@@ -29,8 +29,9 @@ def serialize_receipt(r: FeeReceipt, db: Session) -> FeeReceiptResponse:
             Admission.status == "Active"
         ).first()
 
-    room_num = adm.room.room_number if (adm and adm.room) else None
+    room_num = r.manual_room or (adm.room.room_number if (adm and adm.room) else None)
     pkg_name = adm.package.name if (adm and adm.package) else None
+    resolved_guest_name = r.guest_name or (r.guest.name if r.guest else None)
 
     # Derive dynamic billing period if missing on legacy receipt
     period_start = r.period_start
@@ -48,6 +49,8 @@ def serialize_receipt(r: FeeReceipt, db: Session) -> FeeReceiptResponse:
         id=r.id,
         receipt_no=r.receipt_no,
         guest_id=r.guest_id,
+        guest_name=resolved_guest_name,
+        manual_room=r.manual_room,
         admission_id=r.admission_id or (adm.id if adm else None),
         date=r.date,
         fee_type=r.fee_type,
@@ -121,9 +124,18 @@ def create_fee_receipt(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff_or_admin)
 ):
-    guest = db.query(Guest).filter(Guest.id == receipt_in.guest_id).first()
-    if not guest:
-        raise HTTPException(status_code=404, detail="Guest not found")
+    guest = None
+    if receipt_in.guest_id is not None:
+        guest = db.query(Guest).filter(Guest.id == receipt_in.guest_id).first()
+        if not guest:
+            raise HTTPException(status_code=404, detail="Guest not found")
+
+    resolved_guest_name = (receipt_in.guest_name or "").strip() or (guest.name if guest else "")
+    if not resolved_guest_name:
+        raise HTTPException(status_code=400, detail="Please select a resident or enter a resident name")
+
+    clean_fee_type = (receipt_in.fee_type or "").strip() or "Hostel Accommodation Fee"
+    clean_manual_room = (receipt_in.manual_room or "").strip() or None
 
     receipt_no = generate_receipt_number(db)
     # Ensure unique receipt number
@@ -139,9 +151,9 @@ def create_fee_receipt(
     adm = None
     if receipt_in.admission_id:
         adm = db.query(Admission).filter(Admission.id == receipt_in.admission_id).first()
-    if not adm:
+    if not adm and guest:
         adm = db.query(Admission).filter(
-            Admission.guest_id == receipt_in.guest_id,
+            Admission.guest_id == guest.id,
             Admission.status == "Active"
         ).first()
 
@@ -161,10 +173,12 @@ def create_fee_receipt(
 
     receipt = FeeReceipt(
         receipt_no=receipt_no,
-        guest_id=receipt_in.guest_id,
+        guest_id=guest.id if guest else None,
+        guest_name=resolved_guest_name,
+        manual_room=clean_manual_room,
         admission_id=receipt_in.admission_id or (adm.id if adm else None),
         date=receipt_in.date,
-        fee_type=receipt_in.fee_type,
+        fee_type=clean_fee_type,
         amount=receipt_in.amount,
         discount=receipt_in.discount,
         paid_amount=paid,
@@ -182,9 +196,9 @@ def create_fee_receipt(
     pay_channel = "Bank" if receipt_in.payment_mode in ["Bank", "UPI", "Card"] else "Cash"
     tx = AccountTransaction(
         date=receipt_in.date,
-        transaction_type="Guest",
-        guest_id=guest.id,
-        particulars=f"{receipt_in.fee_type} from {guest.name} (Receipt #{receipt_no})",
+        transaction_type="Guest" if guest else "Plain",
+        guest_id=guest.id if guest else None,
+        particulars=f"{clean_fee_type} from {resolved_guest_name} (Receipt #{receipt_no})",
         amount=paid,
         payment_channel=pay_channel,
         entry_type="Cr",

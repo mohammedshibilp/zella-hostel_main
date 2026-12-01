@@ -185,7 +185,9 @@ export interface AttendanceSummary {
 export interface FeeReceipt {
   id: number;
   receipt_no: string;
-  guest_id: number;
+  guest_id?: number | null;
+  guest_name?: string | null;
+  manual_room?: string | null;
   admission_id?: number;
   date: string;
   fee_type?: string;

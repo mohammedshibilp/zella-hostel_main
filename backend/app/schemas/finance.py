@@ -5,7 +5,9 @@ from app.schemas.guest import GuestResponse
 
 
 class FeeReceiptCreate(BaseModel):
-    guest_id: int
+    guest_id: Optional[int] = None
+    guest_name: Optional[str] = None
+    manual_room: Optional[str] = None
     admission_id: Optional[int] = None
     date: dt_date = Field(default_factory=dt_date.today)
     fee_type: str = "Hostel Accommodation Fee"
@@ -21,6 +23,8 @@ class FeeReceiptCreate(BaseModel):
 
 
 class FeeReceiptUpdate(BaseModel):
+    guest_name: Optional[str] = None
+    manual_room: Optional[str] = None
     date: Optional[dt_date] = None
     fee_type: Optional[str] = None
     amount: Optional[float] = None
@@ -39,7 +43,9 @@ class FeeReceiptResponse(BaseModel):
 
     id: int
     receipt_no: str
-    guest_id: int
+    guest_id: Optional[int] = None
+    guest_name: Optional[str] = None
+    manual_room: Optional[str] = None
     admission_id: Optional[int] = None
     date: dt_date
     fee_type: str = "Hostel Accommodation Fee"

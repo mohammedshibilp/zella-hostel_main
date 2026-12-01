@@ -20,10 +20,85 @@ from app.api.accounts import router as accounts_router
 from app.api.reports import router as reports_router
 
 
+from sqlalchemy import inspect, text
+
+
+def ensure_fee_receipt_columns():
+    inspector = inspect(engine)
+    if "fee_receipts" not in inspector.get_table_names():
+        return
+
+    existing_cols = {col["name"]: col for col in inspector.get_columns("fee_receipts")}
+    with engine.begin() as conn:
+        if "guest_name" not in existing_cols:
+            conn.execute(text("ALTER TABLE fee_receipts ADD COLUMN guest_name VARCHAR(255)"))
+        if "manual_room" not in existing_cols:
+            conn.execute(text("ALTER TABLE fee_receipts ADD COLUMN manual_room VARCHAR(100)"))
+
+        if engine.dialect.name == "postgresql":
+            if not existing_cols.get("guest_id", {}).get("nullable", True):
+                conn.execute(text("ALTER TABLE fee_receipts ALTER COLUMN guest_id DROP NOT NULL"))
+            conn.execute(text("ALTER TABLE fee_receipts ALTER COLUMN fee_type TYPE VARCHAR(255)"))
+        elif engine.dialect.name == "sqlite" and not existing_cols.get("guest_id", {}).get("nullable", True):
+            conn.execute(text("PRAGMA foreign_keys=OFF"))
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE fee_receipts_new (
+                        id INTEGER NOT NULL PRIMARY KEY,
+                        receipt_no VARCHAR(100) NOT NULL UNIQUE,
+                        guest_id INTEGER REFERENCES guests(id) ON DELETE RESTRICT,
+                        guest_name VARCHAR(255),
+                        manual_room VARCHAR(100),
+                        admission_id INTEGER REFERENCES admissions(id) ON DELETE SET NULL,
+                        date DATE NOT NULL,
+                        fee_type VARCHAR(255) NOT NULL,
+                        amount FLOAT NOT NULL,
+                        discount FLOAT NOT NULL,
+                        paid_amount FLOAT NOT NULL,
+                        balance_amount FLOAT NOT NULL,
+                        payment_mode VARCHAR(50) NOT NULL,
+                        payment_reference VARCHAR(100),
+                        period_start DATE,
+                        period_end DATE,
+                        remarks TEXT,
+                        created_at DATETIME
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO fee_receipts_new (
+                        id, receipt_no, guest_id, guest_name, manual_room, admission_id,
+                        date, fee_type, amount, discount, paid_amount, balance_amount,
+                        payment_mode, payment_reference, period_start, period_end, remarks, created_at
+                    )
+                    SELECT
+                        id, receipt_no, guest_id, guest_name, manual_room, admission_id,
+                        date, fee_type, amount, discount, paid_amount, balance_amount,
+                        payment_mode, payment_reference, period_start, period_end, remarks, created_at
+                    FROM fee_receipts
+                    """
+                )
+            )
+            conn.execute(text("DROP TABLE fee_receipts"))
+            conn.execute(text("ALTER TABLE fee_receipts_new RENAME TO fee_receipts"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_fee_receipts_id ON fee_receipts (id)"))
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_fee_receipts_receipt_no ON fee_receipts (receipt_no)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_fee_receipts_date ON fee_receipts (date)"))
+            conn.execute(text("PRAGMA foreign_keys=ON"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Auto-create tables on startup if not present
     Base.metadata.create_all(bind=engine)
+    try:
+        ensure_fee_receipt_columns()
+    except Exception:
+        pass
     try:
         from app.database.seed import seed_database
         seed_database()
