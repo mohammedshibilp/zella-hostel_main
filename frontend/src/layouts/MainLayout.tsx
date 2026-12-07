@@ -98,8 +98,9 @@ export const MainLayout: React.FC = () => {
   }, [location.pathname]);
 
   const handleLogout = () => {
+    setIsMobileOpen(false);
     logout();
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   const handleLockedItemClick = (item: NavItem) => {
@@ -202,10 +203,10 @@ export const MainLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F8F9FA] text-slate-800 font-inter antialiased">
+    <div className="min-h-dvh-fallback bg-[#F8F9FA] text-slate-800 font-inter antialiased">
       {/* DESKTOP SIDEBAR - EXACT MODEL SPECIFICATION */}
       <aside
-        className={`hidden lg:flex flex-col border-r border-slate-100 bg-white transition-[width] duration-300 fixed top-0 left-0 bottom-0 h-screen z-30 select-none ${
+        className={`hidden lg:flex flex-col border-r border-slate-100 bg-white transition-[width] duration-300 fixed top-0 left-0 bottom-0 h-dvh-fallback z-30 select-none ${
           isCollapsed ? 'w-20' : 'w-60'
         }`}
       >
@@ -256,24 +257,26 @@ export const MainLayout: React.FC = () => {
       {/* MOBILE DRAWER BACKDROP */}
       {isMobileOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs animate-fade-in h-screen h-[100dvh]"
+          className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs animate-fade-in h-dvh-fallback"
           onClick={() => setIsMobileOpen(false)}
         />
       )}
 
       {/* MOBILE DRAWER */}
-      <div
-        className={`lg:hidden fixed top-0 left-0 bottom-0 w-72 max-w-[85vw] h-screen h-[100dvh] bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 ${
+      <aside
+        aria-label="Mobile Navigation"
+        className={`lg:hidden fixed top-0 left-0 w-72 max-w-[85vw] h-dvh-fallback bg-white z-50 shadow-2xl flex flex-col overflow-hidden transition-transform duration-300 ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="pt-6 pb-5 px-6 flex items-center justify-between border-b border-slate-100 shrink-0">
+        <div className="pt-safe-drawer pb-5 px-6 flex items-center justify-between border-b border-slate-100 shrink-0 bg-white">
           <img
             src={zellaLogo}
             alt="Zella Ladies Hostel"
             className="h-9 w-auto max-w-[170px] object-contain object-left"
           />
           <button
+            type="button"
             onClick={() => setIsMobileOpen(false)}
             aria-label="Close navigation drawer"
             className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer"
@@ -282,24 +285,25 @@ export const MainLayout: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-2">
+        <nav className="flex-1 min-h-0 overflow-y-auto touch-scroll px-4 py-2">
           {renderNavList(true)}
-        </div>
+        </nav>
 
-        <div className="p-4 border-t border-slate-100 pb-safe shrink-0">
+        <div className="px-4 pt-4 pb-safe-drawer border-t border-slate-100 shrink-0 bg-white">
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-inter text-[13.5px] font-medium text-[#FF3B5C] hover:bg-rose-50/60 transition-colors cursor-pointer w-full text-left"
+            className="flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl font-inter text-[13.5px] font-medium text-[#FF3B5C] hover:bg-rose-50/60 active:bg-rose-50 transition-colors cursor-pointer w-full text-left touch-manipulation"
           >
             <LogOut className="w-[18px] h-[18px] shrink-0 text-[#FF3B5C]" />
             <span>Logout</span>
           </button>
         </div>
-      </div>
+      </aside>
 
       {/* MAIN CONTENT AREA */}
       <div
-        className={`flex-1 flex flex-col min-w-0 min-h-screen transition-[padding] duration-300 ${
+        className={`flex-1 flex flex-col min-w-0 min-h-dvh-fallback transition-[padding] duration-300 ${
           isCollapsed ? 'lg:pl-20' : 'lg:pl-60'
         }`}
       >
@@ -384,7 +388,7 @@ export const MainLayout: React.FC = () => {
                 onChange={(e) => setDevPassword(e.target.value)}
                 placeholder="Enter developer password..."
                 autoFocus
-                className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white pl-10 pr-10 py-2.5 text-sm text-navy-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white pl-10 pr-10 py-2.5 text-[16px] lg:text-sm text-navy-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
               />
               <button
                 type="button"

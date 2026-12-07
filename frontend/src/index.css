@@ -143,6 +143,8 @@
   body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 100vh;
     min-height: 100dvh;
     background-color: #F8F9FB;
@@ -155,7 +157,7 @@
   }
 
   /* Prevent Safari from auto-zooming inputs on mobile (requires font-size >= 16px) */
-  @media screen and (max-width: 768px) {
+  @media screen and (max-width: 768px), (hover: none) and (pointer: coarse) {
 
     input,
     select,
@@ -234,7 +236,27 @@
   text-transform: capitalize;
 }
 
-/* Mobile Safe Areas and Touch Scrolling */
+/* Mobile Safe Areas, Dynamic Viewport Fallbacks, and Touch Scrolling */
+.h-dvh-fallback {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.min-h-dvh-fallback {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.pt-safe-drawer {
+  padding-top: max(1.5rem, env(safe-area-inset-top));
+}
+
+.pb-safe-drawer {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
 .pb-safe {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

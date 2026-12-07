@@ -59,7 +59,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <main className="h-screen h-[100dvh] w-full bg-[#F7F8FA] font-sans text-[#172B55] antialiased selection:bg-[#48258B]/15 selection:text-[#48258B] overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-2">
+    <main className="min-h-dvh-fallback lg:h-dvh-fallback w-full max-w-full overflow-x-hidden bg-[#F7F8FA] font-sans text-[#172B55] antialiased selection:bg-[#48258B]/15 selection:text-[#48258B] lg:overflow-hidden lg:grid lg:grid-cols-2">
       {/* ==================================================
           2. & 3. LEFT SIDE — BRAND PANEL (Desktop 50%)
           Refined editorial brand panel, centered with generous whitespace
@@ -103,8 +103,9 @@ export const LoginPage: React.FC = () => {
          ================================================== */}
       <section
         aria-label="Login Form"
-        className="w-full h-full flex flex-col items-center justify-center p-5 sm:p-8 lg:p-8 xl:p-12 overflow-y-auto lg:overflow-hidden"
+        className="w-full max-w-full min-h-dvh-fallback lg:min-h-0 lg:h-full flex flex-col items-center p-5 sm:p-8 lg:p-8 xl:p-12 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] lg:overflow-y-auto"
       >
+        <div className="w-full max-w-[460px] my-auto flex flex-col items-center">
         {/* Mobile Header: Logo centered above login card (hidden on desktop) */}
         <div className="lg:hidden flex flex-col items-center text-center mb-6 pt-3">
           <img
@@ -118,7 +119,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Login Card: Reduced compact size (460px max-width, 36px padding), 20px radius */}
-        <div className="w-full max-w-[460px] bg-[#FFFFFF] rounded-[20px] border border-[#E8ECF2] shadow-[0_16px_40px_rgba(20,35,70,0.06)] p-5 sm:p-9 transition-all">
+        <div className="w-full bg-[#FFFFFF] rounded-[20px] border border-[#E8ECF2] shadow-[0_16px_40px_rgba(20,35,70,0.06)] p-5 sm:p-9 transition-all">
           {/* Header */}
           <div className="mb-6 sm:mb-7">
             <h1 className="text-[26px] sm:text-[30px] font-bold text-[#172B55] tracking-tight leading-tight">
@@ -161,7 +162,7 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email address"
-                  className="w-full h-[50px] pl-11 pr-4 bg-white border border-[#DCE3EE] rounded-[10px] text-base sm:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
+                  className="w-full h-[50px] pl-11 pr-4 bg-white border border-[#DCE3EE] rounded-[10px] text-[16px] lg:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
                   autoComplete="email"
                   required
                 />
@@ -187,7 +188,7 @@ export const LoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full h-[50px] pl-11 pr-12 bg-white border border-[#DCE3EE] rounded-[10px] text-base sm:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
+                  className="w-full h-[50px] pl-11 pr-12 bg-white border border-[#DCE3EE] rounded-[10px] text-[16px] lg:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
                   autoComplete="current-password"
                   required
                 />
@@ -221,6 +222,7 @@ export const LoginPage: React.FC = () => {
               © 2026 Zella Ladies Hostel. All rights reserved.
             </p>
           </form>
+        </div>
         </div>
       </section>
     </main>
