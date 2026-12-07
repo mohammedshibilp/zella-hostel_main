@@ -1545,7 +1545,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             style={{
                               width: '100%',
                               height: '14px',
-                              backgroundColor: '#12214B',
+                              backgroundColor: '#3A375E',
                               color: '#ffffff',
                               fontSize: '7.5px',
                               fontWeight: 700,
@@ -1568,15 +1568,15 @@ export const FeeReceiptsPage: React.FC = () => {
                         {/* Right: Contact Information */}
                         <div className="flex flex-col items-start gap-1 text-[11.5px] text-[#000000]">
                           <div className="flex items-center gap-2">
-                            <MapPin className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <MapPin className="w-3.5 h-3.5 text-[#3A375E] shrink-0" />
                             <span className="font-medium text-[#000000]">Opp. Bharat Petroleum, Kottakkal</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Mail className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <Mail className="w-3.5 h-3.5 text-[#3A375E] shrink-0" />
                             <span className="font-medium text-[#000000]">zellahostel@gmail.com</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Phone className="w-3.5 h-3.5 text-[#12214B] shrink-0" />
+                            <Phone className="w-3.5 h-3.5 text-[#3A375E] shrink-0" />
                             <span className="font-bold text-[#000000]">9645 7000 27 | 9645 7000 28</span>
                           </div>
                         </div>
@@ -1591,13 +1591,13 @@ export const FeeReceiptsPage: React.FC = () => {
                           </div>
                           <div
                             className="text-[15px] font-extrabold uppercase tracking-wide leading-tight"
-                            style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
+                            style={{ color: receiptEditState.redAccent ? '#E31E24' : '#333333' }}
                           >
                             {receiptEditState.guestName || '\u00A0'}
                           </div>
                           <div
                             className="text-[12.5px] font-bold uppercase tracking-wide mt-1"
-                            style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
+                            style={{ color: receiptEditState.redAccent ? '#E31E24' : '#333333' }}
                           >
                             {formatRoomNoWithPrefix(receiptEditState.roomNo) || '\u00A0'}
                           </div>
@@ -1636,7 +1636,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             <td style={{ padding: '9px 10px', textAlign: 'left', borderRight: '0.75px solid #000000', verticalAlign: 'middle' }}>
                               <span
                                 className="text-[14px] font-bold"
-                                style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
+                                style={{ color: receiptEditState.redAccent ? '#E31E24' : '#333333' }}
                               >
                                 {receiptEditState.description || '\u00A0'}
                               </span>
@@ -1644,7 +1644,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             <td style={{ padding: '9px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
                               <span
                                 className="text-[14px] font-bold"
-                                style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
+                                style={{ color: receiptEditState.redAccent ? '#E31E24' : '#333333' }}
                               >
                                 {receiptEditState.amount ? `₹${receiptEditState.amount}` : '₹'}
                               </span>
@@ -1696,7 +1696,7 @@ export const FeeReceiptsPage: React.FC = () => {
                       <div>
                         <div
                           className="text-[11.5px] font-extrabold tracking-wider uppercase mb-1"
-                          style={{ color: '#C8102E' }}
+                          style={{ color: '#E31E24' }}
                         >
                           {receiptEditState.refundPolicyTitle}
                         </div>
@@ -1712,7 +1712,7 @@ export const FeeReceiptsPage: React.FC = () => {
                       <div>
                         <div
                           className="text-[11.5px] font-extrabold tracking-wider uppercase mb-1.5"
-                          style={{ color: '#C8102E' }}
+                          style={{ color: '#E31E24' }}
                         >
                           {receiptEditState.feeStructureTitle}
                         </div>
@@ -1757,7 +1757,7 @@ export const FeeReceiptsPage: React.FC = () => {
                                 <ZellaHostelSeal className="w-14 h-14" />
                               </div>
                               <div className="text-right">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#12214B]">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#3A375E]">
                                   AUTHORIZED SIGNATORY
                                 </div>
                                 <div className="text-[9px] font-semibold text-[#666666] mt-0.5">
@@ -1770,13 +1770,13 @@ export const FeeReceiptsPage: React.FC = () => {
 
                         {/* Package Types & Food inclusion notice matching reference */}
                         <div style={{ marginTop: '10px' }}>
-                          <div className="text-[11.5px] font-extrabold text-[#12214B] uppercase tracking-wide leading-tight">
+                          <div className="text-[11.5px] font-extrabold text-[#3A375E] uppercase tracking-wide leading-tight">
                             WE OFFER 20 TO 30 DAY PACKAGES IN TWO TYPES
                           </div>
                           <div className="text-[11px] font-bold text-[#000000] mt-0.5 leading-tight">
                             ₹ 5000/- (Upper Bed) &nbsp; | &nbsp; ₹ 5500/- (Bottom Bed)
                           </div>
-                          <div className="text-[11.5px] font-extrabold text-[#E4036A] uppercase tracking-wide mt-0.5 leading-tight">
+                          <div className="text-[11.5px] font-extrabold text-[#E5097F] uppercase tracking-wide mt-0.5 leading-tight">
                             ALL PACKAGES INCLUDE FOUR TIMES FOOD A DAY
                           </div>
                         </div>
@@ -1802,7 +1802,7 @@ export const FeeReceiptsPage: React.FC = () => {
                         style={{
                           width: '100%',
                           height: '6.6px',
-                          backgroundColor: '#E4036A',
+                          backgroundColor: '#E5097F',
                         }}
                       />
                       {/* Navy Bottom Footer (CorelDRAW 26.27pt -> 35px) */}
@@ -1810,7 +1810,7 @@ export const FeeReceiptsPage: React.FC = () => {
                         style={{
                           width: '100%',
                           height: '35px',
-                          backgroundColor: '#12214B',
+                          backgroundColor: '#3A375E',
                         }}
                       />
                     </div>
