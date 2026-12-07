@@ -5,6 +5,7 @@ from app.schemas.guest import GuestResponse
 
 
 class FeeReceiptCreate(BaseModel):
+    receipt_no: Optional[str] = None
     guest_id: Optional[int] = None
     guest_name: Optional[str] = None
     manual_room: Optional[str] = None
@@ -23,6 +24,7 @@ class FeeReceiptCreate(BaseModel):
 
 
 class FeeReceiptUpdate(BaseModel):
+    receipt_no: Optional[str] = None
     guest_name: Optional[str] = None
     manual_room: Optional[str] = None
     date: Optional[dt_date] = None

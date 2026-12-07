@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,10 +15,37 @@ from app.utils.billing import calculate_cycle_for_date, calculate_billing_period
 router = APIRouter(prefix="/fee-receipts", tags=["Fee Receipts"])
 
 
+def _receipt_number_exists(db: Session, candidate: str) -> bool:
+    return (
+        db.query(FeeReceipt.id).filter(FeeReceipt.receipt_no == candidate).first() is not None
+        or db.query(AccountTransaction.id).filter(AccountTransaction.reference_no == candidate).first() is not None
+    )
+
+
 def generate_receipt_number(db: Session) -> str:
     year = date.today().year
-    count = db.query(FeeReceipt).count() + 1
-    return f"REC-{year}-{count:04d}"
+    prefix = f"REC-{year}-"
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+
+    max_num = 0
+    existing_receipt_nos = db.query(FeeReceipt.receipt_no).filter(FeeReceipt.receipt_no.like(f"{prefix}%")).all()
+    existing_tx_refs = (
+        db.query(AccountTransaction.reference_no)
+        .filter(AccountTransaction.reference_no.like(f"{prefix}%"))
+        .all()
+    )
+    for (val,) in existing_receipt_nos + existing_tx_refs:
+        if val:
+            m = pattern.match(val.strip())
+            if m:
+                max_num = max(max_num, int(m.group(1)))
+
+    next_num = max(max_num + 1, db.query(FeeReceipt).count() + 1)
+    candidate = f"{prefix}{next_num:04d}"
+    while _receipt_number_exists(db, candidate):
+        next_num += 1
+        candidate = f"{prefix}{next_num:04d}"
+    return candidate
 
 
 def serialize_receipt(r: FeeReceipt, db: Session) -> FeeReceiptResponse:
@@ -86,6 +114,14 @@ def get_fee_receipts(
     return [serialize_receipt(r, db) for r in records]
 
 
+@router.get("/next-number")
+def get_next_receipt_number(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff_or_admin)
+):
+    return {"receipt_no": generate_receipt_number(db)}
+
+
 @router.get("/{receipt_id}", response_model=FeeReceiptResponse)
 def get_fee_receipt(
     receipt_id: int,
@@ -109,9 +145,38 @@ def update_fee_receipt(
     if not receipt:
         raise HTTPException(status_code=404, detail="Fee receipt not found")
 
+    old_receipt_no = receipt.receipt_no
     update_data = receipt_in.model_dump(exclude_unset=True)
+
+    # Validate unique receipt_no if edited
+    if "receipt_no" in update_data:
+        new_no = (update_data["receipt_no"] or "").strip()
+        if not new_no:
+            raise HTTPException(status_code=400, detail="Receipt number cannot be empty")
+        if new_no != old_receipt_no:
+            dup = db.query(FeeReceipt).filter(
+                FeeReceipt.receipt_no == new_no,
+                FeeReceipt.id != receipt_id
+            ).first()
+            if dup:
+                raise HTTPException(status_code=400, detail=f"Receipt number {new_no} already exists")
+        update_data["receipt_no"] = new_no
+
     for field, val in update_data.items():
         setattr(receipt, field, val)
+
+    # Sync existing ledger entry in place (never create duplicate ledger rows)
+    tx = db.query(AccountTransaction).filter(AccountTransaction.reference_no == old_receipt_no).first()
+    if tx:
+        resolved_name = (receipt.guest_name or "").strip() or (receipt.guest.name if receipt.guest else "Manual Entry")
+        tx.date = receipt.date
+        tx.amount = receipt.paid_amount
+        tx.payment_channel = "Bank" if receipt.payment_mode in ["Bank", "UPI", "Card"] else "Cash"
+        tx.reference_no = receipt.receipt_no
+        tx.particulars = f"{receipt.fee_type} from {resolved_name} (Receipt #{receipt.receipt_no})"
+        if receipt.guest_id is None:
+            tx.transaction_type = "Plain"
+            tx.guest_id = None
 
     db.commit()
     db.refresh(receipt)
@@ -137,11 +202,11 @@ def create_fee_receipt(
     clean_fee_type = (receipt_in.fee_type or "").strip() or "Hostel Accommodation Fee"
     clean_manual_room = (receipt_in.manual_room or "").strip() or None
 
-    receipt_no = generate_receipt_number(db)
-    # Ensure unique receipt number
-    while db.query(FeeReceipt).filter(FeeReceipt.receipt_no == receipt_no).first():
-        num = int(receipt_no.split("-")[-1]) + 1
-        receipt_no = f"REC-{date.today().year}-{num:04d}"
+    requested_no = (receipt_in.receipt_no or "").strip()
+    if requested_no and not _receipt_number_exists(db, requested_no):
+        receipt_no = requested_no
+    else:
+        receipt_no = generate_receipt_number(db)
 
     # Calculate paid and balance amounts
     paid = receipt_in.paid_amount if receipt_in.paid_amount is not None else (receipt_in.amount - receipt_in.discount)

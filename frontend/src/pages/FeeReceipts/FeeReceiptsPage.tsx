@@ -19,25 +19,24 @@ import {
   calculateBillingPeriod,
   getCycleForDate,
   formatDateDDMMYYYY,
+  toISODate,
 } from '../../utils/billing';
 import {
   Plus,
   Receipt,
   Printer,
   Download,
-  Building2,
   Calendar,
-  CreditCard,
-  Tag,
   Clock,
   MapPin,
   Mail,
   Phone,
   Edit3,
+  FileEdit,
+  Search,
+  ChevronDown,
   Check,
   RotateCcw,
-  Sliders,
-  X,
   Save,
   Loader2,
 } from 'lucide-react';
@@ -53,11 +52,17 @@ export const FeeReceiptsPage: React.FC = () => {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState<boolean>(false);
+  const [isManualDraft, setIsManualDraft] = useState<boolean>(false);
+  const [manualBaseReceiptNo, setManualBaseReceiptNo] = useState<string>('');
   const [selectedReceipt, setSelectedReceipt] = useState<FeeReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [isSavingReceipt, setIsSavingReceipt] = useState<boolean>(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
+  const [isResidentDropdownOpen, setIsResidentDropdownOpen] = useState<boolean>(false);
+  const [residentSearch, setResidentSearch] = useState<string>('');
+  const [previewScale, setPreviewScale] = useState<number>(1);
 
   const [receiptEditState, setReceiptEditState] = useState({
     guestName: '',
@@ -77,24 +82,22 @@ export const FeeReceiptsPage: React.FC = () => {
   });
 
   const receiptPrintRef = useRef<HTMLDivElement>(null);
-
-  const [residentMode, setResidentMode] = useState<'select' | 'manual'>('select');
-  const [feeTypeMode, setFeeTypeMode] = useState<'select' | 'manual'>('select');
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const previewScaleWrapperRef = useRef<HTMLDivElement>(null);
+  const residentDropdownRef = useRef<HTMLDivElement>(null);
+  const saveInFlightRef = useRef<boolean>(false);
 
   const [formData, setFormData] = useState({
     guest_id: '',
-    manual_guest_name: '',
-    manual_room: '',
-    date: new Date().toISOString().split('T')[0],
+    date: toISODate(new Date()),
     fee_type: 'Hostel Accommodation Fee',
-    custom_fee_type: '',
     amount: '',
     discount: '0',
     paid_amount: '',
     balance_amount: '0',
     payment_mode: 'Cash',
     payment_reference: '',
-    period_start: new Date().toISOString().split('T')[0],
+    period_start: toISODate(new Date()),
     period_end: '',
     remarks: '',
   });
@@ -120,6 +123,44 @@ export const FeeReceiptsPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  // Close searchable resident dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (residentDropdownRef.current && !residentDropdownRef.current.contains(e.target as Node)) {
+        setIsResidentDropdownOpen(false);
+      }
+    };
+    if (isResidentDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isResidentDropdownOpen]);
+
+  // Responsive visual scaling for the 688px receipt preview on narrow screens (does not affect PDF output)
+  useEffect(() => {
+    if (!isReceiptModalOpen) return;
+    const updateScale = () => {
+      const container = previewContainerRef.current;
+      if (!container) return;
+      const availableWidth = container.clientWidth - 16;
+      if (availableWidth > 0 && availableWidth < 688) {
+        setPreviewScale(Math.max(0.35, availableWidth / 688));
+      } else {
+        setPreviewScale(1);
+      }
+    };
+    updateScale();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScale) : null;
+    if (observer && previewContainerRef.current) {
+      observer.observe(previewContainerRef.current);
+    }
+    window.addEventListener('resize', updateScale);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [isReceiptModalOpen, isEditorOpen]);
 
   // Ensure selectedReceipt has complete guest details if lazy-loaded
   useEffect(() => {
@@ -154,16 +195,63 @@ export const FeeReceiptsPage: React.FC = () => {
       : `ROOM NO. ${room}`;
   };
 
-  // Synchronize receipt editor state whenever a receipt is opened or updated
+  const formatGuestRoomBed = (guest?: Guest | null): string => {
+    if (!guest?.room_number) return '';
+    return guest.bed_number && guest.bed_number !== 'Not Assigned'
+      ? `Room ${guest.room_number} • Bed ${guest.bed_number}`
+      : `Room ${guest.room_number}`;
+  };
+
+  const parseInputDateToISO = (input: string): string | null => {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+
+    // Match YYYY-MM-DD
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoMatch) {
+      const y = parseInt(isoMatch[1], 10);
+      const m = parseInt(isoMatch[2], 10);
+      const d = parseInt(isoMatch[3], 10);
+      const check = new Date(y, m - 1, d);
+      if (check.getFullYear() === y && check.getMonth() === m - 1 && check.getDate() === d) {
+        return trimmed;
+      }
+      return null;
+    }
+
+    // Match DD/MM/YYYY or DD-MM-YYYY
+    const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dmyMatch) {
+      const d = parseInt(dmyMatch[1], 10);
+      const m = parseInt(dmyMatch[2], 10);
+      const y = parseInt(dmyMatch[3], 10);
+      const check = new Date(y, m - 1, d);
+      if (check.getFullYear() === y && check.getMonth() === m - 1 && check.getDate() === d) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+      return null;
+    }
+    return null;
+  };
+
+  const normalizePaymentModeForApi = (mode: string): 'Cash' | 'UPI' | 'Bank' | 'Card' => {
+    const upper = (mode || '').toUpperCase();
+    if (upper.includes('UPI')) return 'UPI';
+    if (upper.includes('BANK')) return 'Bank';
+    if (upper.includes('CARD')) return 'Card';
+    return 'Cash';
+  };
+
+  // Synchronize receipt editor state whenever an existing receipt is opened
   useEffect(() => {
-    if (selectedReceipt) {
+    if (selectedReceipt && !isManualDraft) {
       const targetGuest = selectedReceipt.guest;
       const rawGuestName = targetGuest?.name || selectedReceipt.guest_name || 'NAME';
       const roomStr = resolveReceiptRoomLabel(selectedReceipt);
 
       const defaultDesc = selectedReceipt.fee_type || 'July Month Rent';
       const defaultAmt = (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN');
-      const recDate = formatDateDMY(selectedReceipt.date) || '01/01/2026';
+      const recDate = formatDateDMY(selectedReceipt.date) || formatDateDDMMYYYY(toISODate(new Date()));
 
       setReceiptEditState({
         guestName: rawGuestName,
@@ -181,44 +269,198 @@ export const FeeReceiptsPage: React.FC = () => {
         showSealAndSignature: false,
         redAccent: true,
       });
-      setIsEditorOpen(false);
     }
-  }, [selectedReceipt?.id, selectedReceipt?.guest?.id]);
+  }, [selectedReceipt?.id, selectedReceipt?.guest?.id, isManualDraft]);
+
+  const computeFallbackNextReceiptNo = (): string => {
+    const year = new Date().getFullYear();
+    const prefix = `REC-${year}-`;
+    let maxNum = 0;
+    receipts.forEach((r) => {
+      if (r.receipt_no && r.receipt_no.startsWith(prefix)) {
+        const parsed = parseInt(r.receipt_no.slice(prefix.length), 10);
+        if (!isNaN(parsed)) {
+          maxNum = Math.max(maxNum, parsed);
+        }
+      }
+    });
+    const nextNum = Math.max(maxNum + 1, receipts.length + 1);
+    return `${prefix}${String(nextNum).padStart(4, '0')}`;
+  };
+
+  const handleOpenExistingReceipt = (item: FeeReceipt) => {
+    setIsManualDraft(false);
+    setSelectedReceipt(item);
+    setIsEditorOpen(false);
+    setIsReceiptModalOpen(true);
+  };
+
+  const handleOpenManualReceipt = async () => {
+    const todayLocalISO = toISODate(new Date());
+    const todayLocalDMY = formatDateDMY(todayLocalISO);
+    let nextReceiptNo = computeFallbackNextReceiptNo();
+
+    try {
+      nextReceiptNo = await feeReceiptService.getNextReceiptNumber();
+    } catch (err) {
+      console.warn('Could not fetch next receipt number from server, using local estimate:', err);
+    }
+
+    setSelectedReceipt(null);
+    setIsManualDraft(true);
+    setManualBaseReceiptNo(nextReceiptNo);
+    setReceiptEditState({
+      guestName: '',
+      roomNo: '',
+      receiptNo: nextReceiptNo,
+      receiptDate: todayLocalDMY,
+      description: '',
+      amount: '',
+      paymentMode: 'Cash',
+      transactionDate: todayLocalDMY,
+      refundPolicyTitle: 'REFUND POLICY',
+      refundPolicyText:
+        'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
+      feeStructureTitle: 'FEE STRUCTURE',
+      showSealAndSignature: false,
+      redAccent: true,
+    });
+    setIsEditorOpen(true);
+    setIsReceiptModalOpen(true);
+  };
+
+  const handleCloseReceiptModal = () => {
+    setIsReceiptModalOpen(false);
+    setIsManualDraft(false);
+    setSelectedReceipt(null);
+  };
 
   const handleSaveReceiptEdits = async () => {
-    if (!selectedReceipt) return;
+    if (saveInFlightRef.current || isSavingReceipt) return;
+    if (!isManualDraft && !selectedReceipt) return;
+
+    const cleanName = receiptEditState.guestName.trim();
+    const cleanDesc = receiptEditState.description.trim();
+    const cleanRoom = receiptEditState.roomNo.trim();
+    const cleanReceiptNo = receiptEditState.receiptNo.trim();
+    const parsedAmount = parseFloat(receiptEditState.amount.replace(/,/g, '').trim());
+    const parsedReceiptISO = parseInputDateToISO(receiptEditState.receiptDate);
+    const parsedTxISO = parseInputDateToISO(receiptEditState.transactionDate);
+
+    if (!cleanName) {
+      toastError('Please enter Resident Name before saving.');
+      return;
+    }
+    if (!cleanDesc) {
+      toastError('Please enter Description before saving.');
+      return;
+    }
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      toastError('Please enter a valid Amount Collected greater than ₹0.');
+      return;
+    }
+    if (!cleanReceiptNo) {
+      toastError('Please enter a Receipt No.');
+      return;
+    }
+    if (!parsedReceiptISO) {
+      toastError('Please enter a valid Receipt Date (DD/MM/YYYY).');
+      return;
+    }
+    if (!parsedTxISO) {
+      toastError('Please enter a valid Transaction Date (DD/MM/YYYY).');
+      return;
+    }
+
+    const normalizedMode = normalizePaymentModeForApi(receiptEditState.paymentMode);
+
+    saveInFlightRef.current = true;
     setIsSavingReceipt(true);
     try {
-      const parsedAmount = parseFloat(receiptEditState.amount.replace(/,/g, ''));
-      const updatePayload: Partial<FeeReceipt> = {
-        guest_name: receiptEditState.guestName,
-        fee_type: receiptEditState.description,
-        payment_mode:
-          receiptEditState.paymentMode === 'UPI / BANK' ||
-          receiptEditState.paymentMode === 'UPI' ||
-          receiptEditState.paymentMode === 'Bank'
-            ? 'UPI'
-            : 'Cash',
-      };
-      if (!selectedReceipt.guest_id && receiptEditState.roomNo) {
-        updatePayload.manual_room = receiptEditState.roomNo;
+      if (isManualDraft) {
+        const createPayload = {
+          receipt_no: cleanReceiptNo,
+          guest_id: null,
+          guest_name: cleanName,
+          manual_room: cleanRoom || null,
+          date: parsedReceiptISO,
+          fee_type: cleanDesc,
+          amount: parsedAmount,
+          discount: 0,
+          paid_amount: parsedAmount,
+          balance_amount: 0,
+          payment_mode: normalizedMode,
+          remarks:
+            parsedTxISO !== parsedReceiptISO
+              ? `Transaction Date: ${receiptEditState.transactionDate.trim()}`
+              : null,
+        };
+
+        const created = await feeReceiptService.createReceipt(createPayload);
+        setSelectedReceipt(created);
+        setIsManualDraft(false);
+        setReceiptEditState((prev) => ({
+          ...prev,
+          receiptNo: created.receipt_no,
+        }));
+        setReceipts((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        success(`Manual receipt ${created.receipt_no} saved successfully!`, 'Receipt Saved');
+      } else if (selectedReceipt) {
+        const updatePayload: Partial<FeeReceipt> = {
+          receipt_no: cleanReceiptNo,
+          guest_name: cleanName,
+          date: parsedReceiptISO,
+          fee_type: cleanDesc,
+          paid_amount: parsedAmount,
+          payment_mode: normalizedMode,
+        };
+        if (!selectedReceipt.guest_id) {
+          updatePayload.manual_room = cleanRoom || null;
+          updatePayload.amount = parsedAmount;
+        }
+
+        const updated = await feeReceiptService.updateReceipt(selectedReceipt.id, updatePayload);
+        setSelectedReceipt((prev) => (prev ? { ...prev, ...updated } : prev));
+        setReceipts((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+        success('Receipt customization saved successfully!', 'Saved');
       }
-      if (!isNaN(parsedAmount) && parsedAmount > 0) {
-        updatePayload.paid_amount = parsedAmount;
-      }
-      const updated = await feeReceiptService.updateReceipt(selectedReceipt.id, updatePayload);
-      setSelectedReceipt((prev) => (prev ? { ...prev, ...updated } : prev));
-      setReceipts((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
-      success('Receipt customization saved successfully!', 'Saved');
-    } catch (err) {
-      console.warn('Failed to save receipt updates:', err);
-      toastError('Could not save to database, but current preview is updated for print & download.');
+    } catch (err: any) {
+      console.warn('Failed to save receipt:', err);
+      toastError(
+        err?.response?.data?.detail ||
+          (isManualDraft
+            ? 'Failed to save manual receipt to database. Please try again.'
+            : 'Could not save to database, but current preview is updated for print & download.')
+      );
     } finally {
+      saveInFlightRef.current = false;
       setIsSavingReceipt(false);
     }
   };
 
   const handleResetReceiptEdits = () => {
+    if (isManualDraft) {
+      const todayLocalDMY = formatDateDMY(toISODate(new Date()));
+      setReceiptEditState({
+        guestName: '',
+        roomNo: '',
+        receiptNo: manualBaseReceiptNo || receiptEditState.receiptNo,
+        receiptDate: todayLocalDMY,
+        description: '',
+        amount: '',
+        paymentMode: 'Cash',
+        transactionDate: todayLocalDMY,
+        refundPolicyTitle: 'REFUND POLICY',
+        refundPolicyText:
+          'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
+        feeStructureTitle: 'FEE STRUCTURE',
+        showSealAndSignature: false,
+        redAccent: true,
+      });
+      success('Manual receipt fields cleared.');
+      return;
+    }
+
     if (!selectedReceipt) return;
     const targetGuest = selectedReceipt.guest;
     const rawGuestName = targetGuest?.name || selectedReceipt.guest_name || 'NAME';
@@ -245,12 +487,6 @@ export const FeeReceiptsPage: React.FC = () => {
   };
 
   const handleResidentChange = (guestId: string) => {
-    if (guestId === '__MANUAL__') {
-      setResidentMode('manual');
-      setFormData((prev) => ({ ...prev, guest_id: '' }));
-      return;
-    }
-
     const selectedGuest = guests.find((g) => g.id.toString() === guestId);
     let amountVal = '';
     let periodStart = formData.date;
@@ -290,6 +526,8 @@ export const FeeReceiptsPage: React.FC = () => {
         period_end: periodEnd,
       };
     });
+    setIsResidentDropdownOpen(false);
+    setResidentSearch('');
   };
 
   const handleAmountChange = (amountStr: string, discountStr: string) => {
@@ -320,34 +558,17 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const isManualResident = residentMode === 'manual';
-    const finalFeeType = (feeTypeMode === 'manual' ? formData.custom_fee_type : formData.fee_type).trim();
-
-    if (isManualResident && !formData.manual_guest_name.trim()) {
-      toastError('Please enter a resident name');
-      return;
-    }
-    if (!isManualResident && !formData.guest_id) {
-      toastError('Please select a resident or switch to Manual Text');
-      return;
-    }
-    if (!finalFeeType) {
-      toastError('Please select or enter a fee type');
-      return;
-    }
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
-      toastError('Please enter a valid fee amount greater than ₹0');
+    if (!formData.guest_id || !formData.amount || parseFloat(formData.amount) <= 0) {
+      toastError('Please select a resident and enter a valid fee amount greater than ₹0');
       return;
     }
 
     setIsSubmitting(true);
     try {
       const payload = {
-        guest_id: isManualResident ? null : parseInt(formData.guest_id),
-        guest_name: isManualResident ? formData.manual_guest_name.trim() : undefined,
-        manual_room: isManualResident ? formData.manual_room.trim() || null : undefined,
+        guest_id: parseInt(formData.guest_id, 10),
         date: formData.date,
-        fee_type: finalFeeType,
+        fee_type: formData.fee_type,
         amount: parseFloat(formData.amount),
         discount: parseFloat(formData.discount) || 0,
         paid_amount: parseFloat(formData.paid_amount) || parseFloat(formData.amount),
@@ -363,7 +584,7 @@ export const FeeReceiptsPage: React.FC = () => {
       success(`Receipt ${newRec.receipt_no} generated!`, 'Payment Recorded');
       setIsCreateOpen(false);
       loadData();
-      setSelectedReceipt(newRec);
+      handleOpenExistingReceipt(newRec);
     } catch (err: any) {
       toastError(err.response?.data?.detail || 'Receipt generation failed', 'Error');
     } finally {
@@ -374,6 +595,13 @@ export const FeeReceiptsPage: React.FC = () => {
   const generateReceiptPdf = async (): Promise<{ pdf: jsPDF; blob: Blob; filename: string }> => {
     const printEl = document.getElementById('printable-receipt');
     if (!printEl) throw new Error('Receipt element not found');
+
+    const scaleWrapper = previewScaleWrapperRef.current;
+    const prevTransform = scaleWrapper ? scaleWrapper.style.transform : '';
+    if (scaleWrapper) {
+      scaleWrapper.style.transform = 'none';
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    }
 
     let imgData: string;
     try {
@@ -407,6 +635,10 @@ export const FeeReceiptsPage: React.FC = () => {
         scrollY: 0,
       });
       imgData = canvas.toDataURL('image/png', 1.0);
+    } finally {
+      if (scaleWrapper) {
+        scaleWrapper.style.transform = prevTransform;
+      }
     }
 
     const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || 'Receipt';
@@ -426,7 +658,7 @@ export const FeeReceiptsPage: React.FC = () => {
   };
 
   const handleDownloadPdf = async () => {
-    if (!selectedReceipt) return;
+    if (!isReceiptModalOpen) return;
     try {
       setIsGeneratingPdf(true);
       const { pdf, filename } = await generateReceiptPdf();
@@ -441,20 +673,22 @@ export const FeeReceiptsPage: React.FC = () => {
   };
 
   const handleShareWhatsApp = async () => {
-    if (!selectedReceipt) return;
+    if (!isReceiptModalOpen) return;
     try {
       setIsGeneratingPdf(true);
       const { pdf, blob, filename } = await generateReceiptPdf();
 
-      const rawPhone = selectedReceipt.guest?.contact_no || selectedReceipt.guest?.guardian_phone || '';
+      const rawPhone = selectedReceipt?.guest?.contact_no || selectedReceipt?.guest?.guardian_phone || '';
       const cleanPhone = rawPhone.replace(/\D/g, '');
       const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
-      const recNum = receiptEditState.receiptNo || selectedReceipt.receipt_no || '';
-      const guestName = receiptEditState.guestName || selectedReceipt.guest?.name || 'Guest';
-      const amt = receiptEditState.amount || (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN');
-      const desc = receiptEditState.description || selectedReceipt.fee_type || 'Hostel Accommodation Fee';
-      const dateStr = receiptEditState.receiptDate || selectedReceipt.date || '';
+      const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || '';
+      const guestName = receiptEditState.guestName || selectedReceipt?.guest?.name || selectedReceipt?.guest_name || 'Guest';
+      const amt =
+        receiptEditState.amount ||
+        (selectedReceipt ? (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN') : '0');
+      const desc = receiptEditState.description || selectedReceipt?.fee_type || 'Hostel Accommodation Fee';
+      const dateStr = receiptEditState.receiptDate || selectedReceipt?.date || '';
 
       const pdfFile = new File([blob], filename, { type: 'application/pdf' });
 
@@ -679,7 +913,7 @@ export const FeeReceiptsPage: React.FC = () => {
       align: 'right',
       accessor: (item) => (
         <button
-          onClick={() => setSelectedReceipt(item)}
+          onClick={() => handleOpenExistingReceipt(item)}
           className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg flex items-center gap-1 transition-colors"
         >
           <Receipt className="w-3.5 h-3.5" />
@@ -689,140 +923,265 @@ export const FeeReceiptsPage: React.FC = () => {
     },
   ];
 
+  const selectedResidentGuest = guests.find((g) => g.id.toString() === formData.guest_id) || null;
+  const filteredResidents = guests.filter((g) => {
+    const q = residentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      g.name.toLowerCase().includes(q) ||
+      (g.contact_no && g.contact_no.toLowerCase().includes(q)) ||
+      (g.room_number && g.room_number.toLowerCase().includes(q)) ||
+      (g.bed_number && g.bed_number.toLowerCase().includes(q))
+    );
+  });
+
+  const handleOpenIssueModal = () => {
+    const firstGuest = guests[0];
+    let initialAmount = '';
+    const todayStr = toISODate(new Date());
+    let initialStart = todayStr;
+    let initialEnd = '';
+
+    if (firstGuest) {
+      if (firstGuest.monthly_fee && firstGuest.monthly_fee > 0) {
+        initialAmount = firstGuest.monthly_fee.toString();
+      } else if (firstGuest.agreed_rent && firstGuest.agreed_rent > 0) {
+        initialAmount = firstGuest.agreed_rent.toString();
+      }
+
+      if (firstGuest.admission_date) {
+        const cycle = getCycleForDate(firstGuest.admission_date, todayStr);
+        initialStart = cycle.periodStart;
+        initialEnd = cycle.periodEnd;
+      } else if (firstGuest.current_period_start && firstGuest.current_period_end) {
+        initialStart = firstGuest.current_period_start;
+        initialEnd = firstGuest.current_period_end;
+      } else {
+        const cycle = calculateBillingPeriod(todayStr);
+        initialStart = cycle.periodStart;
+        initialEnd = cycle.periodEnd;
+      }
+    } else {
+      const cycle = calculateBillingPeriod(todayStr);
+      initialStart = cycle.periodStart;
+      initialEnd = cycle.periodEnd;
+    }
+
+    setResidentSearch('');
+    setIsResidentDropdownOpen(false);
+    setFormData({
+      guest_id: firstGuest?.id.toString() || '',
+      date: todayStr,
+      fee_type: 'Hostel Accommodation Fee',
+      amount: initialAmount,
+      discount: '0',
+      paid_amount: initialAmount,
+      balance_amount: '0',
+      payment_mode: 'Cash',
+      payment_reference: '',
+      period_start: initialStart,
+      period_end: initialEnd,
+      remarks: '',
+    });
+    setIsCreateOpen(true);
+  };
+
   return (
-    <div className="flex flex-col gap-6 animate-fade-in">
+    <div className="flex flex-col gap-5 sm:gap-6 animate-fade-in">
       <PageHeader
-        title="Fee Receipts & Invoicing"
+        title="Fee Receipts & Billing"
         subtitle="Generate authentic payment vouchers, calculate balances, and export branded PDF receipts"
         actions={
-          <Button
-            variant="primary"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={() => {
-              const firstGuest = guests[0];
-              let initialAmount = '';
-              const todayStr = new Date().toISOString().split('T')[0];
-              let initialStart = todayStr;
-              let initialEnd = '';
-
-              if (firstGuest) {
-                if (firstGuest.monthly_fee && firstGuest.monthly_fee > 0) {
-                  initialAmount = firstGuest.monthly_fee.toString();
-                } else if (firstGuest.agreed_rent && firstGuest.agreed_rent > 0) {
-                  initialAmount = firstGuest.agreed_rent.toString();
-                }
-
-                if (firstGuest.admission_date) {
-                  const cycle = getCycleForDate(firstGuest.admission_date, todayStr);
-                  initialStart = cycle.periodStart;
-                  initialEnd = cycle.periodEnd;
-                } else if (firstGuest.current_period_start && firstGuest.current_period_end) {
-                  initialStart = firstGuest.current_period_start;
-                  initialEnd = firstGuest.current_period_end;
-                } else {
-                  const cycle = calculateBillingPeriod(todayStr);
-                  initialStart = cycle.periodStart;
-                  initialEnd = cycle.periodEnd;
-                }
-              } else {
-                const cycle = calculateBillingPeriod(todayStr);
-                initialStart = cycle.periodStart;
-                initialEnd = cycle.periodEnd;
-              }
-
-              setResidentMode(firstGuest ? 'select' : 'manual');
-              setFeeTypeMode('select');
-              setFormData({
-                guest_id: firstGuest?.id.toString() || '',
-                manual_guest_name: '',
-                manual_room: '',
-                date: todayStr,
-                fee_type: 'Hostel Accommodation Fee',
-                custom_fee_type: '',
-                amount: initialAmount,
-                discount: '0',
-                paid_amount: initialAmount,
-                balance_amount: '0',
-                payment_mode: 'Cash',
-                payment_reference: '',
-                period_start: initialStart,
-                period_end: initialEnd,
-                remarks: '',
-              });
-              setIsCreateOpen(true);
-            }}
-          >
-            Create Fee Receipt
-          </Button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
+            <Button
+              variant="outline"
+              icon={<FileEdit className="w-4 h-4" />}
+              onClick={handleOpenManualReceipt}
+              className="w-full sm:w-auto border-primary text-primary hover:bg-primary-50 hover:border-primary-600 font-semibold"
+            >
+              Manual Receipt
+            </Button>
+            <Button
+              variant="primary"
+              icon={<Plus className="w-4 h-4" />}
+              onClick={handleOpenIssueModal}
+              className="w-full sm:w-auto"
+            >
+              Issue Fee Receipt
+            </Button>
+          </div>
         }
       />
 
-      <DataTable
-        columns={columns}
-        data={receipts}
-        keyExtractor={(item) => item.id}
-        isLoading={isLoading}
-        emptyMessage="No fee receipts recorded yet."
-      />
+      {/* MOBILE CARD LIST (Android / iPhone / PWA) */}
+      <div className="sm:hidden flex flex-col gap-3">
+        {isLoading ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-400">
+            <div className="flex flex-col items-center justify-center gap-2">
+              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <span className="text-sm">Loading receipts...</span>
+            </div>
+          </div>
+        ) : receipts.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500 text-sm font-medium">
+            No fee receipts recorded yet.
+          </div>
+        ) : (
+          receipts.map((item) => (
+            <div
+              key={item.id}
+              className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-xs font-extrabold text-primary block">{item.receipt_no}</span>
+                  <div className="font-bold text-navy-900 text-base mt-0.5">
+                    {item.guest?.name || item.guest_name || 'Resident'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {item.guest?.contact_no || (item.room_number ? `Room ${item.room_number}` : 'Manual Receipt')}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-base font-extrabold text-emerald-700">
+                    ₹{(item.paid_amount ?? item.amount).toLocaleString()}
+                  </div>
+                  {item.balance_amount && item.balance_amount > 0 ? (
+                    <div className="text-[11px] text-rose-600 font-bold">
+                      Bal: ₹{item.balance_amount.toLocaleString()}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
 
-      {/* CREATE RECEIPT MODAL */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                <div className="flex items-center gap-1.5 text-slate-500 font-medium">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{formatDateDMY(item.date)}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                    {item.fee_type || 'Accommodation Fee'}
+                  </span>
+                  <span className="font-semibold text-slate-700 bg-purple-50 text-primary px-2 py-0.5 rounded">
+                    {item.payment_mode}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleOpenExistingReceipt(item)}
+                className="w-full min-h-[44px] px-3 py-2 text-sm font-semibold text-primary bg-primary-50/70 hover:bg-primary-50 border border-primary/20 rounded-xl flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+              >
+                <Receipt className="w-4 h-4" />
+                <span>View / Print Receipt</span>
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* DESKTOP & TABLET TABLE */}
+      <div className="hidden sm:block">
+        <DataTable
+          columns={columns}
+          data={receipts}
+          keyExtractor={(item) => item.id}
+          isLoading={isLoading}
+          emptyMessage="No fee receipts recorded yet."
+        />
+      </div>
+
+      {/* SIMPLIFIED ISSUE FEE RECEIPT MODAL (REGISTERED RESIDENTS) */}
       <Modal
         isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
+        onClose={() => {
+          setIsResidentDropdownOpen(false);
+          setIsCreateOpen(false);
+        }}
         title="Issue Fee Receipt"
         subtitle="Records payment into accounting ledger automatically"
         maxWidth="lg"
       >
         <form onSubmit={handleCreateSubmit} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="w-full flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  {residentMode === 'manual' ? 'Resident Name (Manual)' : 'Select Resident'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (residentMode === 'select') {
-                      setResidentMode('manual');
-                    } else {
-                      setResidentMode('select');
-                      if (!formData.guest_id && guests[0]) {
-                        handleResidentChange(guests[0].id.toString());
-                      }
-                    }
-                  }}
-                  className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  <Edit3 className="w-3 h-3" />
-                  {residentMode === 'select' ? 'Manual Text' : 'Select List'}
-                </button>
-              </div>
-
-              {residentMode === 'select' ? (
-                <select
-                  value={formData.guest_id}
-                  onChange={(e) => handleResidentChange(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm min-h-[44px] sm:min-h-[40px] text-navy-900 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  required
-                >
-                  <option value="">Select Resident...</option>
-                  {guests.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {`${g.name} (${g.room_number ? `Room ${g.room_number}` : g.contact_no}${g.monthly_fee ? ` • ₹${g.monthly_fee.toLocaleString()}/mo` : ''})`}
-                    </option>
-                  ))}
-                  <option value="__MANUAL__">+ Manual Entry (Type Name)...</option>
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={formData.manual_guest_name}
-                  onChange={(e) => setFormData({ ...formData, manual_guest_name: e.target.value })}
-                  placeholder="Enter resident name..."
-                  className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm min-h-[44px] sm:min-h-[40px] text-navy-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  required
+            {/* Searchable Resident Selection Dropdown */}
+            <div className="w-full flex flex-col gap-1.5 relative" ref={residentDropdownRef}>
+              <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                Select Resident
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsResidentDropdownOpen((prev) => !prev)}
+                className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm min-h-[44px] sm:min-h-[40px] text-navy-900 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent flex items-center justify-between gap-2 text-left"
+              >
+                <span className={`truncate ${selectedResidentGuest ? 'text-navy-900 font-medium' : 'text-slate-400'}`}>
+                  {selectedResidentGuest
+                    ? `${selectedResidentGuest.name} (${
+                        selectedResidentGuest.room_number
+                          ? `Room ${selectedResidentGuest.room_number}`
+                          : selectedResidentGuest.contact_no
+                      }${
+                        selectedResidentGuest.monthly_fee
+                          ? ` • ₹${selectedResidentGuest.monthly_fee.toLocaleString()}/mo`
+                          : ''
+                      })`
+                    : 'Select Resident...'}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                    isResidentDropdownOpen ? 'rotate-180' : ''
+                  }`}
                 />
+              </button>
+
+              {isResidentDropdownOpen && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                  <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                    <div className="relative flex items-center">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={residentSearch}
+                        onChange={(e) => setResidentSearch(e.target.value)}
+                        placeholder="Search by name, room, or phone..."
+                        autoFocus
+                        className="w-full pl-9 pr-3 py-2 text-base sm:text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/25 text-navy-900 placeholder:text-slate-400"
+                      />
+                    </div>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 touch-scroll">
+                    {filteredResidents.length === 0 ? (
+                      <div className="px-3.5 py-4 text-xs text-slate-400 text-center">
+                        No registered residents match &ldquo;{residentSearch}&rdquo;
+                      </div>
+                    ) : (
+                      filteredResidents.map((g) => {
+                        const isSelected = g.id.toString() === formData.guest_id;
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => handleResidentChange(g.id.toString())}
+                            className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition-colors min-h-[44px] ${
+                              isSelected ? 'bg-primary-50/80 text-primary' : 'hover:bg-slate-50 text-navy-900'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold truncate">{g.name}</div>
+                              <div className="text-xs text-slate-500 truncate">
+                                {formatGuestRoomBed(g) || g.contact_no}
+                                {g.monthly_fee ? ` • ₹${g.monthly_fee.toLocaleString()}/mo` : ''}
+                              </div>
+                            </div>
+                            {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               )}
             </div>
 
@@ -835,37 +1194,40 @@ export const FeeReceiptsPage: React.FC = () => {
             />
           </div>
 
-          {residentMode === 'manual' && (
-            <Input
-              label="Room / Bed No. (Optional)"
-              placeholder="e.g. 101 or Room 101 - Bed A"
-              value={formData.manual_room}
-              onChange={(e) => setFormData({ ...formData, manual_room: e.target.value })}
-            />
-          )}
+          <Input
+            label="Room / Bed No."
+            value={formatGuestRoomBed(selectedResidentGuest)}
+            placeholder="Auto-populated from selected resident"
+            readOnly
+            className="bg-slate-50 text-slate-700 font-medium"
+          />
 
-          {residentMode === 'select' && guests.find((g) => g.id.toString() === formData.guest_id) && (() => {
-            const guestInfo = guests.find((g) => g.id.toString() === formData.guest_id);
-            return (
-              <div className="p-3 bg-purple-50/80 border border-purple-100 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="font-bold text-navy-900 block flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-primary" />
-                    Resident Rent Agreement: <strong className="text-emerald-700">₹{(guestInfo?.monthly_fee || guestInfo?.agreed_rent || 0).toLocaleString()} / month</strong>
-                  </span>
-                  <span className="text-slate-600 mt-0.5 block">
-                    Billing Period: <strong className="text-primary">{formatDateDDMMYYYY(formData.period_start)}</strong> to <strong className="text-primary">{formatDateDDMMYYYY(formData.period_end)}</strong>
+          {selectedResidentGuest && (
+            <div className="p-3 bg-purple-50/80 border border-purple-100 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="font-bold text-navy-900 block flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-primary" />
+                  Resident Rent Agreement:{' '}
+                  <strong className="text-emerald-700">
+                    ₹{(selectedResidentGuest.monthly_fee || selectedResidentGuest.agreed_rent || 0).toLocaleString()} / month
+                  </strong>
+                </span>
+                <span className="text-slate-600 mt-0.5 block">
+                  Billing Period:{' '}
+                  <strong className="text-primary">{formatDateDDMMYYYY(formData.period_start)}</strong> to{' '}
+                  <strong className="text-primary">{formatDateDDMMYYYY(formData.period_end)}</strong>
+                </span>
+              </div>
+              {selectedResidentGuest.admission_date && (
+                <div className="sm:text-right bg-white px-2.5 py-1 rounded-lg border border-purple-200/60 shadow-xs">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Check-in Date</span>
+                  <span className="font-semibold text-slate-700">
+                    {formatDateDDMMYYYY(selectedResidentGuest.admission_date)}
                   </span>
                 </div>
-                {guestInfo?.admission_date && (
-                  <div className="sm:text-right bg-white px-2.5 py-1 rounded-lg border border-purple-200/60 shadow-xs">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Check-in Date</span>
-                    <span className="font-semibold text-slate-700">{formatDateDDMMYYYY(guestInfo.admission_date)}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -883,59 +1245,20 @@ export const FeeReceiptsPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="w-full flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  {feeTypeMode === 'manual' ? 'Fee Type (Manual)' : 'Fee Type'}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (feeTypeMode === 'select') {
-                      setFeeTypeMode('manual');
-                    } else {
-                      setFeeTypeMode('select');
-                    }
-                  }}
-                  className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  <Edit3 className="w-3 h-3" />
-                  {feeTypeMode === 'select' ? 'Manual Text' : 'Select List'}
-                </button>
-              </div>
-
-              {feeTypeMode === 'select' ? (
-                <select
-                  value={formData.fee_type}
-                  onChange={(e) => {
-                    if (e.target.value === '__CUSTOM__') {
-                      setFeeTypeMode('manual');
-                    } else {
-                      setFormData({ ...formData, fee_type: e.target.value });
-                    }
-                  }}
-                  className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm min-h-[44px] sm:min-h-[40px] text-navy-900 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  required
-                >
-                  <option value="Hostel Accommodation Fee">Hostel Accommodation Fee</option>
-                  <option value="Security Deposit">Security Deposit</option>
-                  <option value="Mess & Food Fee">Mess & Food Fee</option>
-                  <option value="Electricity & Utilities">Electricity & Utilities</option>
-                  <option value="Maintenance & Service">Maintenance & Service</option>
-                  <option value="Other / Miscellaneous">Other / Miscellaneous</option>
-                  <option value="__CUSTOM__">+ Custom / Manual Text...</option>
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={formData.custom_fee_type}
-                  onChange={(e) => setFormData({ ...formData, custom_fee_type: e.target.value })}
-                  placeholder="e.g. December Month Rent, 10 Days Package..."
-                  className="w-full rounded-xl border border-slate-200 hover:border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm min-h-[44px] sm:min-h-[40px] text-navy-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  required
-                />
-              )}
-            </div>
+            <Select
+              label="Fee Type"
+              value={formData.fee_type}
+              onChange={(e) => setFormData({ ...formData, fee_type: e.target.value })}
+              options={[
+                { value: 'Hostel Accommodation Fee', label: 'Hostel Accommodation Fee' },
+                { value: 'Security Deposit', label: 'Security Deposit' },
+                { value: 'Mess & Food Fee', label: 'Mess & Food Fee' },
+                { value: 'Electricity & Utilities', label: 'Electricity & Utilities' },
+                { value: 'Maintenance & Service', label: 'Maintenance & Service' },
+                { value: 'Other / Miscellaneous', label: 'Other / Miscellaneous' },
+              ]}
+              required
+            />
 
             <Select
               label="Payment Mode"
@@ -985,15 +1308,15 @@ export const FeeReceiptsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* VIEW / PRINT / PDF RECEIPT MODAL */}
+      {/* VIEW / PRINT / PDF / MANUAL RECEIPT MODAL */}
       <Modal
-        isOpen={!!selectedReceipt}
-        onClose={() => setSelectedReceipt(null)}
+        isOpen={isReceiptModalOpen}
+        onClose={handleCloseReceiptModal}
         title="Official Proof of Payment"
         subtitle={receiptEditState.receiptNo || selectedReceipt?.receipt_no}
         maxWidth="3xl"
       >
-        {selectedReceipt && (() => {
+        {isReceiptModalOpen && (() => {
           const isUpiOrBank =
             receiptEditState.paymentMode.toUpperCase().includes('UPI') ||
             receiptEditState.paymentMode.toUpperCase().includes('BANK') ||
@@ -1007,12 +1330,12 @@ export const FeeReceiptsPage: React.FC = () => {
             <div className="flex flex-col gap-4">
               {/* RECEIPT CUSTOMIZATION & LIVE EDITOR DRAWER */}
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setIsEditorOpen(!isEditorOpen)}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all flex items-center gap-1.5 ${
+                      className={`px-3 py-2 sm:py-1.5 text-xs font-bold rounded-lg border transition-all flex items-center gap-1.5 min-h-[38px] sm:min-h-0 ${
                         isEditorOpen
                           ? 'bg-primary text-white border-primary shadow-xs'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -1021,26 +1344,26 @@ export const FeeReceiptsPage: React.FC = () => {
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>{isEditorOpen ? 'Hide Receipt Editor' : 'Edit Receipt Fields'}</span>
                     </button>
-                    <span className="text-[11px] text-slate-500 hidden sm:inline">
+                    <span className="text-[11px] text-slate-500 hidden md:inline">
                       Customize red-highlighted fields, text color &amp; stamp before generating PDF
                     </span>
                   </div>
 
                   {/* Quick Toggles */}
-                  <div className="flex items-center gap-3 text-xs">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold min-h-[32px]">
                       <input
                         type="checkbox"
                         checked={receiptEditState.redAccent}
                         onChange={(e) =>
                           setReceiptEditState((prev) => ({ ...prev, redAccent: e.target.checked }))
                         }
-                        className="rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-3.5 h-3.5"
+                        className="rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-4 h-4 sm:w-3.5 sm:h-3.5"
                       />
                       <span className="text-rose-600 font-bold">Red Accent Fields</span>
                     </label>
 
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold min-h-[32px]">
                       <input
                         type="checkbox"
                         checked={receiptEditState.showSealAndSignature}
@@ -1050,7 +1373,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             showSealAndSignature: e.target.checked,
                           }))
                         }
-                        className="rounded border-slate-300 text-primary focus:ring-primary w-3.5 h-3.5"
+                        className="rounded border-slate-300 text-primary focus:ring-primary w-4 h-4 sm:w-3.5 sm:h-3.5"
                       />
                       <span>Include Seal &amp; Signature</span>
                     </label>
@@ -1059,7 +1382,7 @@ export const FeeReceiptsPage: React.FC = () => {
 
                 {/* Collapsible Edit Form */}
                 {isEditorOpen && (
-                  <div className="p-4 bg-slate-50/60 border-b border-slate-200 animate-fade-in text-xs">
+                  <div className="p-3 sm:p-4 bg-slate-50/60 border-b border-slate-200 animate-fade-in text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       {/* Red Field: Guest Name */}
                       <div>
@@ -1072,8 +1395,8 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, guestName: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
-                          placeholder="e.g. MOHAMMED"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          placeholder="e.g. MOHAMMED SHIBIL"
                         />
                       </div>
 
@@ -1088,7 +1411,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, roomNo: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
                           placeholder="e.g. ROOM NO. 101 - BED A"
                         />
                       </div>
@@ -1104,8 +1427,8 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, description: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
-                          placeholder="e.g. July Month Rent"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          placeholder="e.g. December Month Rent"
                         />
                       </div>
 
@@ -1116,11 +1439,12 @@ export const FeeReceiptsPage: React.FC = () => {
                         </label>
                         <input
                           type="text"
+                          inputMode="decimal"
                           value={receiptEditState.amount}
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, amount: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
                           placeholder="e.g. 5,500"
                         />
                       </div>
@@ -1136,7 +1460,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, receiptNo: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
                         />
                       </div>
 
@@ -1151,7 +1475,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, receiptDate: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
                           placeholder="DD/MM/YYYY"
                         />
                       </div>
@@ -1167,7 +1491,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, transactionDate: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
                           placeholder="DD/MM/YYYY"
                         />
                       </div>
@@ -1182,7 +1506,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           onChange={(e) =>
                             setReceiptEditState((prev) => ({ ...prev, paymentMode: e.target.value }))
                           }
-                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
                         >
                           <option value="Cash">CASH</option>
                           <option value="UPI">UPI / BANK</option>
@@ -1197,7 +1521,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           type="button"
                           onClick={handleSaveReceiptEdits}
                           disabled={isSavingReceipt}
-                          className="flex-1 px-3 py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
+                          className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
                         >
                           <Save className="w-3.5 h-3.5" />
                           <span>{isSavingReceipt ? 'Saving...' : 'Save Changes'}</span>
@@ -1205,8 +1529,8 @@ export const FeeReceiptsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleResetReceiptEdits}
-                          className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                          title="Reset to database values"
+                          className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg flex items-center justify-center gap-1 transition-colors"
+                          title={isManualDraft ? 'Clear fields' : 'Reset to database values'}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Reset</span>
@@ -1217,29 +1541,47 @@ export const FeeReceiptsPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Scrollable Container for Mobile Responsiveness */}
-              <div className="w-full overflow-x-auto bg-slate-100/70 p-2 sm:p-6 rounded-xl border border-slate-200/80 flex justify-center">
-                {/* Visual card wrapper for screen preview matching exact 516.64pt x 568.11pt proportions (ratio 0.909) */}
-                <div className="bg-white border border-slate-300 shadow-xl overflow-hidden shrink-0" style={{ width: '688px' }}>
-                  {/* Master Reference Receipt Canvas: 516.64pt x 568.11pt (688px x 758px at 96 DPI) */}
+              {/* Responsive Visual Preview Container (PDF layout inside #printable-receipt stays strictly fixed 688x758) */}
+              <div
+                ref={previewContainerRef}
+                className="w-full overflow-x-auto bg-slate-100/70 p-2 sm:p-6 rounded-xl border border-slate-200/80"
+              >
+                <div
+                  style={{
+                    width: `${Math.round(688 * previewScale)}px`,
+                    height: `${Math.round(758 * previewScale)}px`,
+                    margin: '0 auto',
+                  }}
+                >
+                  {/* Visual card wrapper for screen preview matching exact 516.64pt x 568.11pt proportions (ratio 0.909) */}
                   <div
-                    id="printable-receipt"
-                    ref={receiptPrintRef}
-                    className="bg-white text-[#333333] text-left select-text flex flex-col"
+                    ref={previewScaleWrapperRef}
+                    className="bg-white border border-slate-300 shadow-xl overflow-hidden origin-top-left"
                     style={{
                       width: '688px',
-                      minWidth: '688px',
-                      maxWidth: '688px',
                       height: '758px',
-                      minHeight: '758px',
-                      maxHeight: '758px',
-                      boxSizing: 'border-box',
-                      backgroundColor: '#ffffff',
-                      fontFamily: "'Montserrat', sans-serif",
-                      overflow: 'hidden',
-                      position: 'relative',
+                      transform: previewScale < 1 ? `scale(${previewScale})` : 'none',
                     }}
                   >
+                    {/* Master Reference Receipt Canvas: 516.64pt x 568.11pt (688px x 758px at 96 DPI) */}
+                    <div
+                      id="printable-receipt"
+                      ref={receiptPrintRef}
+                      className="bg-white text-[#333333] text-left select-text flex flex-col"
+                      style={{
+                        width: '688px',
+                        minWidth: '688px',
+                        maxWidth: '688px',
+                        height: '758px',
+                        minHeight: '758px',
+                        maxHeight: '758px',
+                        boxSizing: 'border-box',
+                        backgroundColor: '#ffffff',
+                        fontFamily: "'Montserrat', sans-serif",
+                        overflow: 'hidden',
+                        position: 'relative',
+                      }}
+                    >
                     {/* Top & Main Content Container with Exact CorelDRAW Spacing */}
                     <div style={{ padding: '42px 56px 0px 56px' }}>
                       {/* 1. TOP HEADER */}
@@ -1304,13 +1646,13 @@ export const FeeReceiptsPage: React.FC = () => {
                             className="text-[15px] font-extrabold uppercase tracking-wide leading-tight"
                             style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                           >
-                            {receiptEditState.guestName}
+                            {receiptEditState.guestName || '\u00A0'}
                           </div>
                           <div
                             className="text-[12.5px] font-bold uppercase tracking-wide mt-1"
                             style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                           >
-                            {receiptEditState.roomNo}
+                            {receiptEditState.roomNo || '\u00A0'}
                           </div>
                         </div>
 
@@ -1349,7 +1691,7 @@ export const FeeReceiptsPage: React.FC = () => {
                                 className="text-[14px] font-bold"
                                 style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                               >
-                                {receiptEditState.description}
+                                {receiptEditState.description || '\u00A0'}
                               </span>
                             </td>
                             <td style={{ padding: '9px 10px', textAlign: 'right', verticalAlign: 'middle' }}>
@@ -1357,7 +1699,7 @@ export const FeeReceiptsPage: React.FC = () => {
                                 className="text-[14px] font-bold"
                                 style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                               >
-                                ₹{receiptEditState.amount}
+                                {receiptEditState.amount ? `₹${receiptEditState.amount}` : '₹'}
                               </span>
                             </td>
                           </tr>
@@ -1428,7 +1770,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           {receiptEditState.feeStructureTitle}
                         </div>
 
-                        <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+                        <div className="flex flex-row justify-between items-start gap-4">
                           {/* Left: Fee Structure Rates Table */}
                           <table style={{ width: '260px', borderCollapse: 'collapse', fontSize: '9.5px', textAlign: 'left', borderTop: '0.75px solid #000000', borderBottom: '0.75px solid #000000' }}>
                             <thead>
@@ -1463,7 +1805,7 @@ export const FeeReceiptsPage: React.FC = () => {
 
                           {/* Right: Optional Official Seal & Signature (when toggled on by admin) */}
                           {receiptEditState.showSealAndSignature && (
-                            <div className="w-full sm:w-[45%] flex items-end justify-between pt-1 self-stretch">
+                            <div className="w-[45%] flex items-end justify-between pt-1 self-stretch">
                               <div className="flex flex-col items-center">
                                 <ZellaHostelSeal className="w-14 h-14" />
                               </div>
@@ -1525,6 +1867,7 @@ export const FeeReceiptsPage: React.FC = () => {
                         }}
                       />
                     </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1535,7 +1878,7 @@ export const FeeReceiptsPage: React.FC = () => {
                   type="button"
                   onClick={handleShareWhatsApp}
                   disabled={isGeneratingPdf}
-                  className="px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 active:scale-[0.98]"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 active:scale-[0.98]"
                 >
                   {isGeneratingPdf ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

@@ -12,6 +12,11 @@ export const feeReceiptService = {
     return response.data;
   },
 
+  async getNextReceiptNumber(): Promise<string> {
+    const response = await api.get<{ receipt_no: string }>('/fee-receipts/next-number');
+    return response.data.receipt_no;
+  },
+
   async createReceipt(receiptData: any): Promise<FeeReceipt> {
     const response = await api.post('/fee-receipts', receiptData);
     return response.data;
