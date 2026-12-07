@@ -14,7 +14,7 @@ import { Select } from '../../components/Select';
 import { Card } from '../../components/Card';
 import { useToast } from '../../context/ToastContext';
 import { ZellaHostelSeal } from '../../components/ZellaHostelSeal';
-import zellaLogo from '../../assets/zella_logo.png';
+import zellaReceiptLogo from '../../assets/zella_receipt_logo.png';
 import {
   calculateBillingPeriod,
   getCycleForDate,
@@ -1533,36 +1533,30 @@ export const FeeReceiptsPage: React.FC = () => {
                     <div style={{ padding: '42px 56px 0px 56px' }}>
                       {/* 1. TOP HEADER */}
                       <div className="flex justify-between items-start gap-4">
-                        {/* Left: Official Logo & ISO Certification Badge */}
-                        <div className="flex flex-col items-start" style={{ width: '158px' }}>
+                        {/* Left: Official Logo & ISO Certification Badge (exact uploaded asset) */}
+                        <div
+                          style={{
+                            width: '160px',
+                            height: '73px',
+                            position: 'relative',
+                            overflow: 'hidden',
+                            flexShrink: 0,
+                          }}
+                        >
                           <img
-                            src={zellaLogo}
+                            src={zellaReceiptLogo}
                             alt="Zella Ladies Hostel"
-                            className="w-full h-auto object-contain object-left block"
-                            style={{ display: 'block' }}
-                          />
-                          <div
                             style={{
-                              width: '100%',
-                              height: '14px',
-                              backgroundColor: '#3A375E',
-                              color: '#ffffff',
-                              fontSize: '7.5px',
-                              fontWeight: 700,
-                              letterSpacing: '0.02em',
-                              borderRadius: '3px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              marginTop: '5px',
-                              lineHeight: '1',
-                              boxSizing: 'border-box',
+                              position: 'absolute',
+                              left: '-53.5px',
+                              top: '-40.2px',
+                              width: '318px',
+                              maxWidth: 'none',
+                              height: 'auto',
+                              display: 'block',
+                              pointerEvents: 'none',
                             }}
-                          >
-                            An ISO 9001 - 2015 Certified Hostel
-                          </div>
+                          />
                         </div>
 
                         {/* Right: Contact Information */}
