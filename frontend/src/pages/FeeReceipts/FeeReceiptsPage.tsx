@@ -1873,7 +1873,7 @@ export const FeeReceiptsPage: React.FC = () => {
               </div>
 
               {/* Bottom Modal Actions */}
-              <div className="flex flex-col-reverse sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={handleShareWhatsApp}
@@ -1896,15 +1896,6 @@ export const FeeReceiptsPage: React.FC = () => {
                   className="w-full sm:w-auto"
                 >
                   Download PDF
-                </Button>
-
-                <Button
-                  variant="primary"
-                  icon={<Printer className="w-4 h-4" />}
-                  onClick={handlePrint}
-                  className="w-full sm:w-auto"
-                >
-                  Print Receipt
                 </Button>
               </div>
             </div>
