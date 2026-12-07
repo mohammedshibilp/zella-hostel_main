@@ -178,7 +178,7 @@ export const FeeReceiptsPage: React.FC = () => {
     receiptDate: '',
     description: '',
     amount: '',
-    paymentMode: 'Cash',
+    paymentMode: 'UPI',
     transactionDate: '',
     refundPolicyTitle: 'REFUND POLICY',
     refundPolicyText:
@@ -220,7 +220,7 @@ export const FeeReceiptsPage: React.FC = () => {
     discount: '0',
     paid_amount: '',
     balance_amount: '0',
-    payment_mode: 'Cash',
+    payment_mode: 'UPI',
     payment_reference: '',
     period_start: toISODate(new Date()),
     period_end: '',
@@ -452,7 +452,7 @@ export const FeeReceiptsPage: React.FC = () => {
       receiptDate: todayLocalDMY,
       description: '',
       amount: '',
-      paymentMode: 'Cash',
+      paymentMode: 'UPI',
       transactionDate: todayLocalDMY,
       refundPolicyTitle: 'REFUND POLICY',
       refundPolicyText:
@@ -583,7 +583,7 @@ export const FeeReceiptsPage: React.FC = () => {
         receiptDate: todayLocalDMY,
         description: '',
         amount: '',
-        paymentMode: 'Cash',
+        paymentMode: 'UPI',
         transactionDate: todayLocalDMY,
         refundPolicyTitle: 'REFUND POLICY',
         refundPolicyText:
@@ -609,7 +609,10 @@ export const FeeReceiptsPage: React.FC = () => {
       receiptDate: recDate,
       description: selectedReceipt.fee_type || 'July Month Rent',
       amount: (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN'),
-      paymentMode: selectedReceipt.payment_mode || 'Cash',
+      paymentMode:
+        selectedReceipt.payment_mode === 'Bank' || selectedReceipt.payment_mode === 'Card'
+          ? 'UPI'
+          : selectedReceipt.payment_mode || 'Cash',
       transactionDate: recDate,
       refundPolicyTitle: 'REFUND POLICY',
       refundPolicyText:
@@ -1161,7 +1164,7 @@ export const FeeReceiptsPage: React.FC = () => {
       discount: '0',
       paid_amount: initialAmount,
       balance_amount: '0',
-      payment_mode: 'Cash',
+      payment_mode: 'UPI',
       payment_reference: '',
       period_start: initialStart,
       period_end: initialEnd,
@@ -1443,9 +1446,8 @@ export const FeeReceiptsPage: React.FC = () => {
               value={formData.payment_mode}
               onChange={(e) => setFormData({ ...formData, payment_mode: e.target.value })}
               options={[
-                { value: 'Cash', label: 'Cash' },
-                { value: 'UPI', label: 'UPI / Online Transfer' },
-                { value: 'Other', label: 'Other Mode' },
+                { value: 'UPI', label: 'UPI / BANK' },
+                { value: 'Cash', label: 'CASH' },
               ]}
             />
           </div>
@@ -1629,8 +1631,8 @@ export const FeeReceiptsPage: React.FC = () => {
                           }
                           className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
                         >
-                          <option value="Cash">CASH</option>
                           <option value="UPI">UPI / BANK</option>
+                          <option value="Cash">CASH</option>
                         </select>
                       </div>
 
