@@ -869,13 +869,12 @@ export const FeeReceiptsPage: React.FC = () => {
       const cleanPhone = rawPhone.replace(/\D/g, '');
       const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
-      const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || '';
-      const guestName = receiptEditState.guestName || selectedReceipt?.guest?.name || selectedReceipt?.guest_name || 'Guest';
-      const amt =
-        receiptEditState.amount ||
-        (selectedReceipt ? (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN') : '0');
-      const desc = receiptEditState.description || selectedReceipt?.fee_type || 'Hostel Accommodation Fee';
-      const dateStr = receiptEditState.receiptDate || selectedReceipt?.date || '';
+      const guestName = (
+        receiptEditState.guestName ||
+        selectedReceipt?.guest?.name ||
+        selectedReceipt?.guest_name ||
+        ''
+      ).trim();
 
       const pdfFile = new File([blob], filename, { type: 'application/pdf' });
 
@@ -883,8 +882,7 @@ export const FeeReceiptsPage: React.FC = () => {
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         await navigator.share({
           files: [pdfFile],
-          title: `Receipt ${recNum} - ${guestName}`,
-          text: `*ZELLA LADIES HOSTEL*\nOfficial Payment Receipt: *${recNum}*\nResident: *${guestName}*\nAmount: *₹${amt}*\nDescription: *${desc}*`,
+          ...(guestName ? { title: guestName, text: guestName } : {}),
         });
         success('Receipt PDF shared successfully!', 'Shared');
         return;
@@ -893,22 +891,15 @@ export const FeeReceiptsPage: React.FC = () => {
       // 2. Desktop fallback: Download exact A4 PDF and open WhatsApp chat
       pdf.save(filename);
 
-      const messageText = encodeURIComponent(
-        `*ZELLA LADIES HOSTEL*\n` +
-        `*Official Payment Receipt: ${recNum}*\n\n` +
-        `Dear *${guestName}*,\n` +
-        `Here is your official payment receipt for *${desc}*.\n\n` +
-        `• *Receipt No:* ${recNum}\n` +
-        `• *Amount Paid:* ₹${amt}\n` +
-        `• *Date:* ${dateStr}\n` +
-        `• *Payment Mode:* ${receiptEditState.paymentMode}\n\n` +
-        `The exact A4 receipt PDF (${filename}) has been downloaded to your device.\n` +
-        `Thank you for staying at Zella Ladies Hostel!`
-      );
+      const messageText = encodeURIComponent(guestName);
 
       const waUrl = phoneWithCountry
-        ? `https://wa.me/${phoneWithCountry}?text=${messageText}`
-        : `https://wa.me/?text=${messageText}`;
+        ? messageText
+          ? `https://wa.me/${phoneWithCountry}?text=${messageText}`
+          : `https://wa.me/${phoneWithCountry}`
+        : messageText
+        ? `https://wa.me/?text=${messageText}`
+        : `https://wa.me/`;
 
       window.open(waUrl, '_blank');
       success(`Receipt PDF downloaded! Please attach ${filename} in WhatsApp chat.`, 'WhatsApp PDF Ready');
