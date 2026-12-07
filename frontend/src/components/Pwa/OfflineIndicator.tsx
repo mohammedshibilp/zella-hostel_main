@@ -1,20 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { usePwa } from '../../context/PwaContext';
-import { WifiOff, Wifi, RefreshCw } from 'lucide-react';
+import { WifiOff, RefreshCw } from 'lucide-react';
 
 export const OfflineIndicator: React.FC = () => {
   const { isOnline } = usePwa();
-  const [showRestored, setShowRestored] = useState<boolean>(false);
   const [isRetrying, setIsRetrying] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (isOnline) {
-      // Show "Back Online" message briefly
-      setShowRestored(true);
-      const timer = setTimeout(() => setShowRestored(false), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [isOnline]);
 
   const handleRetry = async () => {
     setIsRetrying(true);
@@ -30,20 +20,8 @@ export const OfflineIndicator: React.FC = () => {
     }
   };
 
-  // When online and not displaying restoration toast, don't render anything
-  if (isOnline && !showRestored) return null;
-
-  if (showRestored) {
-    return (
-      <aside
-        aria-live="polite"
-        className="fixed top-4 left-1/2 -translate-x-1/2 z-[9990] bg-emerald-600 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs font-bold animate-fade-in"
-      >
-        <Wifi className="w-4 h-4 shrink-0" />
-        <span>Back online — Connected to hostel servers</span>
-      </aside>
-    );
-  }
+  // When online, render nothing (no "Back online" popup)
+  if (isOnline) return null;
 
   return (
     <aside

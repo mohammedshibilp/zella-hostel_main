@@ -5,7 +5,6 @@ import { toPng } from 'html-to-image';
 import { feeReceiptService } from '../../services/feeReceiptService';
 import { guestService } from '../../services/guestService';
 import { FeeReceipt, Guest } from '../../types';
-import { PageHeader } from '../../components/PageHeader';
 import { DataTable, Column } from '../../components/DataTable';
 import { Button } from '../../components/Button';
 import { Modal } from '../../components/Modal';
@@ -995,31 +994,25 @@ export const FeeReceiptsPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-5 sm:gap-6 animate-fade-in">
-      <PageHeader
-        title="Fee Receipts & Billing"
-        subtitle="Generate authentic payment vouchers, calculate balances, and export branded PDF receipts"
-        actions={
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-            <Button
-              variant="outline"
-              icon={<FileEdit className="w-4 h-4" />}
-              onClick={handleOpenManualReceipt}
-              className="w-full sm:w-auto border-primary text-primary hover:bg-primary-50 hover:border-primary-600 font-semibold"
-            >
-              Manual Receipt
-            </Button>
-            <Button
-              variant="primary"
-              icon={<Plus className="w-4 h-4" />}
-              onClick={handleOpenIssueModal}
-              className="w-full sm:w-auto"
-            >
-              Issue Fee Receipt
-            </Button>
-          </div>
-        }
-      />
+    <div className="flex flex-col gap-4 sm:gap-5 animate-fade-in">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3 w-full">
+        <Button
+          variant="outline"
+          icon={<FileEdit className="w-4 h-4" />}
+          onClick={handleOpenManualReceipt}
+          className="w-full sm:w-auto border-primary text-primary hover:bg-primary-50 hover:border-primary-600 font-semibold"
+        >
+          Manual Receipt
+        </Button>
+        <Button
+          variant="primary"
+          icon={<Plus className="w-4 h-4" />}
+          onClick={handleOpenIssueModal}
+          className="w-full sm:w-auto"
+        >
+          Issue Fee Receipt
+        </Button>
+      </div>
 
       {/* MOBILE CARD LIST (Android / iPhone / PWA) */}
       <div className="sm:hidden flex flex-col gap-3">

@@ -13,7 +13,7 @@ export const LoginPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { login } = useAuth();
-  const { success, error: toastError } = useToast();
+  const { error: toastError } = useToast();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -38,7 +38,6 @@ export const LoginPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       await login(cleanEmail, cleanPassword);
-      success('Welcome back! You have successfully signed in.', 'Authentication Successful');
       navigate('/fee-receipts');
     } catch (err: any) {
       console.error('Login submission failed:', err);
