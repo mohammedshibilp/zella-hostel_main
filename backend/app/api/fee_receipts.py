@@ -23,28 +23,22 @@ def _receipt_number_exists(db: Session, candidate: str) -> bool:
 
 
 def generate_receipt_number(db: Session) -> str:
-    year = date.today().year
-    prefix = f"REC-{year}-"
-    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+    pattern = re.compile(r"^\d+$")
+    max_num = 999
 
-    max_num = 0
-    existing_receipt_nos = db.query(FeeReceipt.receipt_no).filter(FeeReceipt.receipt_no.like(f"{prefix}%")).all()
-    existing_tx_refs = (
-        db.query(AccountTransaction.reference_no)
-        .filter(AccountTransaction.reference_no.like(f"{prefix}%"))
-        .all()
-    )
+    existing_receipt_nos = db.query(FeeReceipt.receipt_no).all()
+    existing_tx_refs = db.query(AccountTransaction.reference_no).all()
     for (val,) in existing_receipt_nos + existing_tx_refs:
         if val:
-            m = pattern.match(val.strip())
-            if m:
-                max_num = max(max_num, int(m.group(1)))
+            cleaned = val.strip()
+            if pattern.match(cleaned):
+                max_num = max(max_num, int(cleaned))
 
-    next_num = max(max_num + 1, db.query(FeeReceipt).count() + 1)
-    candidate = f"{prefix}{next_num:04d}"
+    next_num = max(1000, max_num + 1)
+    candidate = str(next_num)
     while _receipt_number_exists(db, candidate):
         next_num += 1
-        candidate = f"{prefix}{next_num:04d}"
+        candidate = str(next_num)
     return candidate
 
 
@@ -203,7 +197,7 @@ def create_fee_receipt(
     clean_manual_room = (receipt_in.manual_room or "").strip() or None
 
     requested_no = (receipt_in.receipt_no or "").strip()
-    if requested_no and not _receipt_number_exists(db, requested_no):
+    if requested_no.isdigit() and int(requested_no) >= 1000 and not _receipt_number_exists(db, requested_no):
         receipt_no = requested_no
     else:
         receipt_no = generate_receipt_number(db)

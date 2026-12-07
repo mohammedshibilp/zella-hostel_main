@@ -273,19 +273,18 @@ export const FeeReceiptsPage: React.FC = () => {
   }, [selectedReceipt?.id, selectedReceipt?.guest?.id, isManualDraft]);
 
   const computeFallbackNextReceiptNo = (): string => {
-    const year = new Date().getFullYear();
-    const prefix = `REC-${year}-`;
-    let maxNum = 0;
+    let maxNum = 999;
     receipts.forEach((r) => {
-      if (r.receipt_no && r.receipt_no.startsWith(prefix)) {
-        const parsed = parseInt(r.receipt_no.slice(prefix.length), 10);
+      const val = (r.receipt_no || '').trim();
+      if (/^\d+$/.test(val)) {
+        const parsed = parseInt(val, 10);
         if (!isNaN(parsed)) {
           maxNum = Math.max(maxNum, parsed);
         }
       }
     });
-    const nextNum = Math.max(maxNum + 1, receipts.length + 1);
-    return `${prefix}${String(nextNum).padStart(4, '0')}`;
+    const nextNum = Math.max(1000, maxNum + 1);
+    return String(nextNum);
   };
 
   const handleOpenExistingReceipt = (item: FeeReceipt) => {
@@ -407,7 +406,6 @@ export const FeeReceiptsPage: React.FC = () => {
         success(`Manual receipt ${created.receipt_no} saved successfully!`, 'Receipt Saved');
       } else if (selectedReceipt) {
         const updatePayload: Partial<FeeReceipt> = {
-          receipt_no: cleanReceiptNo,
           guest_name: cleanName,
           date: parsedReceiptISO,
           fee_type: cleanDesc,
@@ -1449,7 +1447,7 @@ export const FeeReceiptsPage: React.FC = () => {
                         />
                       </div>
 
-                      {/* Receipt No */}
+                      {/* Receipt No (Auto-generated, Read-Only) */}
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                           Receipt No
@@ -1457,10 +1455,8 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.receiptNo}
-                          onChange={(e) =>
-                            setReceiptEditState((prev) => ({ ...prev, receiptNo: e.target.value }))
-                          }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          readOnly
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-slate-100 border border-slate-300 rounded-lg font-semibold text-slate-600 cursor-not-allowed focus:outline-none"
                         />
                       </div>
 
