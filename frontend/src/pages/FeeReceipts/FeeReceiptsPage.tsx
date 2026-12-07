@@ -57,7 +57,6 @@ export const FeeReceiptsPage: React.FC = () => {
   const [manualBaseReceiptNo, setManualBaseReceiptNo] = useState<string>('');
   const [selectedReceipt, setSelectedReceipt] = useState<FeeReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [isEditorOpen, setIsEditorOpen] = useState<boolean>(false);
   const [isSavingReceipt, setIsSavingReceipt] = useState<boolean>(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [isResidentDropdownOpen, setIsResidentDropdownOpen] = useState<boolean>(false);
@@ -160,7 +159,7 @@ export const FeeReceiptsPage: React.FC = () => {
       observer?.disconnect();
       window.removeEventListener('resize', updateScale);
     };
-  }, [isReceiptModalOpen, isEditorOpen]);
+  }, [isReceiptModalOpen]);
 
   // Ensure selectedReceipt has complete guest details if lazy-loaded
   useEffect(() => {
@@ -182,17 +181,27 @@ export const FeeReceiptsPage: React.FC = () => {
     }
   }, [selectedReceipt?.id]);
 
+  const stripRoomPrefix = (raw: string): string => {
+    return raw.trim().replace(/^room(?:\s*no\.?)?\s*[:.\-]?\s*/i, '').trim();
+  };
+
+  const formatRoomNoWithPrefix = (raw: string): string => {
+    const cleaned = stripRoomPrefix(raw);
+    if (!cleaned) return '';
+    return `ROOM NO : ${cleaned}`;
+  };
+
   const resolveReceiptRoomLabel = (rec: FeeReceipt): string => {
     const targetGuest = rec.guest;
     const room = rec.room_number || rec.manual_room || targetGuest?.room_number;
     const bed = targetGuest?.bed_number;
-    if (!room) return 'ROOM NO.';
-    if (/^room\b/i.test(room.trim())) {
-      return room.trim().toUpperCase();
+    if (!room) return '';
+    const cleanedRoom = stripRoomPrefix(room);
+    if (!cleanedRoom) return '';
+    if (bed && bed !== 'Not Assigned' && !/\bbed\b/i.test(cleanedRoom)) {
+      return `${cleanedRoom} - BED ${bed}`;
     }
-    return bed && bed !== 'Not Assigned'
-      ? `ROOM NO. ${room} - BED ${bed}`
-      : `ROOM NO. ${room}`;
+    return cleanedRoom;
   };
 
   const formatGuestRoomBed = (guest?: Guest | null): string => {
@@ -260,7 +269,10 @@ export const FeeReceiptsPage: React.FC = () => {
         receiptDate: recDate,
         description: defaultDesc,
         amount: defaultAmt,
-        paymentMode: selectedReceipt.payment_mode || 'Cash',
+        paymentMode:
+          selectedReceipt.payment_mode === 'Bank' || selectedReceipt.payment_mode === 'Card'
+            ? 'UPI'
+            : selectedReceipt.payment_mode || 'Cash',
         transactionDate: recDate,
         refundPolicyTitle: 'REFUND POLICY',
         refundPolicyText:
@@ -290,7 +302,6 @@ export const FeeReceiptsPage: React.FC = () => {
   const handleOpenExistingReceipt = (item: FeeReceipt) => {
     setIsManualDraft(false);
     setSelectedReceipt(item);
-    setIsEditorOpen(false);
     setIsReceiptModalOpen(true);
   };
 
@@ -324,7 +335,6 @@ export const FeeReceiptsPage: React.FC = () => {
       showSealAndSignature: false,
       redAccent: true,
     });
-    setIsEditorOpen(true);
     setIsReceiptModalOpen(true);
   };
 
@@ -1265,8 +1275,6 @@ export const FeeReceiptsPage: React.FC = () => {
               options={[
                 { value: 'Cash', label: 'Cash' },
                 { value: 'UPI', label: 'UPI / Online Transfer' },
-                { value: 'Bank', label: 'Bank Transfer / NEFT / Cheque' },
-                { value: 'Card', label: 'Debit / Credit Card' },
                 { value: 'Other', label: 'Other Mode' },
               ]}
             />
@@ -1326,62 +1334,9 @@ export const FeeReceiptsPage: React.FC = () => {
 
           return (
             <div className="flex flex-col gap-4">
-              {/* RECEIPT CUSTOMIZATION & LIVE EDITOR DRAWER */}
-              <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-                <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setIsEditorOpen(!isEditorOpen)}
-                      className={`px-3 py-2 sm:py-1.5 text-xs font-bold rounded-lg border transition-all flex items-center gap-1.5 min-h-[38px] sm:min-h-0 ${
-                        isEditorOpen
-                          ? 'bg-primary text-white border-primary shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>{isEditorOpen ? 'Hide Receipt Editor' : 'Edit Receipt Fields'}</span>
-                    </button>
-                    <span className="text-[11px] text-slate-500 hidden md:inline">
-                      Customize red-highlighted fields, text color &amp; stamp before generating PDF
-                    </span>
-                  </div>
-
-                  {/* Quick Toggles */}
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold min-h-[32px]">
-                      <input
-                        type="checkbox"
-                        checked={receiptEditState.redAccent}
-                        onChange={(e) =>
-                          setReceiptEditState((prev) => ({ ...prev, redAccent: e.target.checked }))
-                        }
-                        className="rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-4 h-4 sm:w-3.5 sm:h-3.5"
-                      />
-                      <span className="text-rose-600 font-bold">Red Accent Fields</span>
-                    </label>
-
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 font-semibold min-h-[32px]">
-                      <input
-                        type="checkbox"
-                        checked={receiptEditState.showSealAndSignature}
-                        onChange={(e) =>
-                          setReceiptEditState((prev) => ({
-                            ...prev,
-                            showSealAndSignature: e.target.checked,
-                          }))
-                        }
-                        className="rounded border-slate-300 text-primary focus:ring-primary w-4 h-4 sm:w-3.5 sm:h-3.5"
-                      />
-                      <span>Include Seal &amp; Signature</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Collapsible Edit Form */}
-                {isEditorOpen && (
-                  <div className="p-3 sm:p-4 bg-slate-50/60 border-b border-slate-200 animate-fade-in text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {/* RECEIPT LIVE EDITOR (PERMANENTLY VISIBLE) */}
+              <div className="bg-slate-50/60 border border-slate-200 rounded-xl overflow-hidden shadow-xs p-3 sm:p-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       {/* Red Field: Guest Name */}
                       <div>
                         <label className="block text-[11px] font-bold text-rose-600 uppercase mb-1">
@@ -1410,7 +1365,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             setReceiptEditState((prev) => ({ ...prev, roomNo: e.target.value }))
                           }
                           className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
-                          placeholder="e.g. ROOM NO. 101 - BED A"
+                          placeholder="e.g. 101 or 101 - BED A"
                         />
                       </div>
 
@@ -1506,8 +1461,6 @@ export const FeeReceiptsPage: React.FC = () => {
                         >
                           <option value="Cash">CASH</option>
                           <option value="UPI">UPI / BANK</option>
-                          <option value="Bank">BANK TRANSFER</option>
-                          <option value="Card">CARD</option>
                         </select>
                       </div>
 
@@ -1532,9 +1485,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           <span>Reset</span>
                         </button>
                       </div>
-                    </div>
-                  </div>
-                )}
+                </div>
               </div>
 
               {/* Responsive Visual Preview Container (PDF layout inside #printable-receipt stays strictly fixed 688x758) */}
@@ -1648,7 +1599,7 @@ export const FeeReceiptsPage: React.FC = () => {
                             className="text-[12.5px] font-bold uppercase tracking-wide mt-1"
                             style={{ color: receiptEditState.redAccent ? '#C8102E' : '#333333' }}
                           >
-                            {receiptEditState.roomNo || '\u00A0'}
+                            {formatRoomNoWithPrefix(receiptEditState.roomNo) || '\u00A0'}
                           </div>
                         </div>
 
@@ -1730,7 +1681,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="font-extrabold text-[#333333] tracking-wider uppercase">
-                          TRANSACTION DATE &nbsp; <span className="font-semibold text-[#999999]">{receiptEditState.transactionDate}</span>
+                          TRANSACTION DATE &nbsp; <span className="font-semibold text-[#000000]">{receiptEditState.transactionDate}</span>
                         </div>
                       </div>
 
