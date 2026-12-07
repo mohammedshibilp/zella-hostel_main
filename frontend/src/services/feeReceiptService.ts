@@ -3,7 +3,10 @@ import { FeeReceipt } from '../types';
 
 export const feeReceiptService = {
   async getReceipts(params?: { guest_id?: number; payment_mode?: string }): Promise<FeeReceipt[]> {
-    const response = await api.get('/fee-receipts', { params });
+    const response = await api.get('/fee-receipts', {
+      params: { ...params, _t: Date.now() },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    });
     return response.data;
   },
 
@@ -13,7 +16,10 @@ export const feeReceiptService = {
   },
 
   async getNextReceiptNumber(): Promise<string> {
-    const response = await api.get<{ receipt_no: string }>('/fee-receipts/next-number');
+    const response = await api.get<{ receipt_no: string }>('/fee-receipts/next-number', {
+      params: { _t: Date.now() },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    });
     return response.data.receipt_no;
   },
 

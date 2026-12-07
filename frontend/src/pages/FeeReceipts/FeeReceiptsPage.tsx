@@ -46,6 +46,114 @@ const WhatsAppSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }
   </svg>
 );
 
+let cachedLogoDataUrlPromise: Promise<string> | null = null;
+
+const loadEmbeddedLogoDataUrl = (): Promise<string> => {
+  if (zellaReceiptLogo.startsWith('data:')) {
+    return Promise.resolve(zellaReceiptLogo);
+  }
+  if (!cachedLogoDataUrlPromise) {
+    cachedLogoDataUrlPromise = fetch(zellaReceiptLogo)
+      .then((res) => {
+        if (!res.ok) throw new Error('Logo fetch failed');
+        return res.blob();
+      })
+      .then(
+        (blob) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
+                resolve(reader.result);
+              } else {
+                reject(new Error('Failed to read logo blob'));
+              }
+            };
+            reader.onerror = () => reject(new Error('FileReader error'));
+            reader.readAsDataURL(blob);
+          })
+      )
+      .catch(() => {
+        cachedLogoDataUrlPromise = null;
+        return zellaReceiptLogo;
+      });
+  }
+  return cachedLogoDataUrlPromise;
+};
+
+const loadDecodedImage = (src: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = async () => {
+      try {
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
+      } catch {
+        // Ignore decode errors once onload has fired
+      }
+      resolve(img);
+    };
+    img.onerror = () => reject(new Error('Failed to load image'));
+    img.src = src;
+  });
+
+const ensureLogoRenderedInCapture = async (
+  capturedDataUrl: string,
+  logoDataUrl: string
+): Promise<string> => {
+  try {
+    const [capturedImg, logoImg] = await Promise.all([
+      loadDecodedImage(capturedDataUrl),
+      loadDecodedImage(logoDataUrl),
+    ]);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = capturedImg.naturalWidth || capturedImg.width;
+    canvas.height = capturedImg.naturalHeight || capturedImg.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || canvas.width === 0 || canvas.height === 0) return capturedDataUrl;
+
+    ctx.drawImage(capturedImg, 0, 0);
+
+    const scaleX = canvas.width / 688;
+    const scaleY = canvas.height / 758;
+    const boxX = Math.max(0, Math.floor(56 * scaleX));
+    const boxY = Math.max(0, Math.floor(42 * scaleY));
+    const boxW = Math.max(1, Math.floor(160 * scaleX));
+    const boxH = Math.max(1, Math.floor(73 * scaleY));
+
+    const region = ctx.getImageData(boxX, boxY, boxW, boxH).data;
+    let nonWhitePixels = 0;
+    for (let i = 0; i < region.length; i += 16) {
+      if (region[i] < 235 || region[i + 1] < 235 || region[i + 2] < 235) {
+        nonWhitePixels++;
+        if (nonWhitePixels > 25) break;
+      }
+    }
+
+    if (nonWhitePixels <= 25 && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+      const drawX = (56 - 53.5) * scaleX;
+      const drawY = (42 - 40.2) * scaleY;
+      const drawW = 318 * scaleX;
+      const drawH = drawW * (logoImg.naturalHeight / logoImg.naturalWidth);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(56 * scaleX, 42 * scaleY, 160 * scaleX, 73 * scaleY);
+      ctx.clip();
+      ctx.drawImage(logoImg, drawX, drawY, drawW, drawH);
+      ctx.restore();
+      return canvas.toDataURL('image/png', 1.0);
+    }
+
+    return capturedDataUrl;
+  } catch {
+    return capturedDataUrl;
+  }
+};
+
 export const FeeReceiptsPage: React.FC = () => {
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
@@ -61,6 +169,7 @@ export const FeeReceiptsPage: React.FC = () => {
   const [isResidentDropdownOpen, setIsResidentDropdownOpen] = useState<boolean>(false);
   const [residentSearch, setResidentSearch] = useState<string>('');
   const [previewScale, setPreviewScale] = useState<number>(1);
+  const [embeddedLogoSrc, setEmbeddedLogoSrc] = useState<string>(zellaReceiptLogo);
 
   const [receiptEditState, setReceiptEditState] = useState({
     guestName: '',
@@ -84,6 +193,24 @@ export const FeeReceiptsPage: React.FC = () => {
   const previewScaleWrapperRef = useRef<HTMLDivElement>(null);
   const residentDropdownRef = useRef<HTMLDivElement>(null);
   const saveInFlightRef = useRef<boolean>(false);
+  const lastPdfCacheRef = useRef<{
+    signature: string;
+    pdf: jsPDF;
+    blob: Blob;
+    filename: string;
+  } | null>(null);
+
+  useEffect(() => {
+    loadEmbeddedLogoDataUrl()
+      .then((dataUrl) => {
+        if (dataUrl) setEmbeddedLogoSrc(dataUrl);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    lastPdfCacheRef.current = null;
+  }, [receiptEditState, selectedReceipt?.id, isManualDraft, embeddedLogoSrc]);
 
   const [formData, setFormData] = useState({
     guest_id: '',
@@ -387,7 +514,6 @@ export const FeeReceiptsPage: React.FC = () => {
     try {
       if (isManualDraft) {
         const createPayload = {
-          receipt_no: cleanReceiptNo,
           guest_id: null,
           guest_name: cleanName,
           manual_room: cleanRoom || null,
@@ -405,6 +531,7 @@ export const FeeReceiptsPage: React.FC = () => {
         };
 
         const created = await feeReceiptService.createReceipt(createPayload);
+        lastPdfCacheRef.current = null;
         setSelectedReceipt(created);
         setIsManualDraft(false);
         setReceiptEditState((prev) => ({
@@ -412,6 +539,7 @@ export const FeeReceiptsPage: React.FC = () => {
           receiptNo: created.receipt_no,
         }));
         setReceipts((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+        void loadData();
         success(`Manual receipt ${created.receipt_no} saved successfully!`, 'Receipt Saved');
       } else if (selectedReceipt) {
         const updatePayload: Partial<FeeReceipt> = {
@@ -588,9 +716,10 @@ export const FeeReceiptsPage: React.FC = () => {
       };
 
       const newRec = await feeReceiptService.createReceipt(payload);
+      lastPdfCacheRef.current = null;
       success(`Receipt ${newRec.receipt_no} generated!`, 'Payment Recorded');
       setIsCreateOpen(false);
-      loadData();
+      await loadData();
       handleOpenExistingReceipt(newRec);
     } catch (err: any) {
       toastError(err.response?.data?.detail || 'Receipt generation failed', 'Error');
@@ -599,14 +728,58 @@ export const FeeReceiptsPage: React.FC = () => {
     }
   };
 
-  const generateReceiptPdf = async (): Promise<{ pdf: jsPDF; blob: Blob; filename: string }> => {
+  const getOrGenerateReceiptPdf = async (): Promise<{
+    pdf: jsPDF;
+    blob: Blob;
+    filename: string;
+  }> => {
+    const signature = JSON.stringify({
+      id: selectedReceipt?.id ?? 'draft',
+      receiptEditState,
+      embedded: embeddedLogoSrc.startsWith('data:'),
+    });
+
+    if (lastPdfCacheRef.current && lastPdfCacheRef.current.signature === signature) {
+      return {
+        pdf: lastPdfCacheRef.current.pdf,
+        blob: lastPdfCacheRef.current.blob,
+        filename: lastPdfCacheRef.current.filename,
+      };
+    }
+
     const printEl = document.getElementById('printable-receipt');
     if (!printEl) throw new Error('Receipt element not found');
+
+    const logoDataUrl = await loadEmbeddedLogoDataUrl();
+    if (logoDataUrl && logoDataUrl !== embeddedLogoSrc) {
+      setEmbeddedLogoSrc(logoDataUrl);
+    }
+
+    const imgs = Array.from(printEl.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        if (logoDataUrl && img.getAttribute('alt') === 'Zella Ladies Hostel') {
+          if (img.src !== logoDataUrl) {
+            img.src = logoDataUrl;
+          }
+        }
+        if (!img.complete) {
+          await new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+          });
+        }
+        if (typeof img.decode === 'function') {
+          await img.decode().catch(() => {});
+        }
+      })
+    );
 
     const scaleWrapper = previewScaleWrapperRef.current;
     const prevTransform = scaleWrapper ? scaleWrapper.style.transform : '';
     if (scaleWrapper) {
       scaleWrapper.style.transform = 'none';
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     }
 
@@ -648,6 +821,8 @@ export const FeeReceiptsPage: React.FC = () => {
       }
     }
 
+    imgData = await ensureLogoRenderedInCapture(imgData, logoDataUrl || embeddedLogoSrc);
+
     const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || 'Receipt';
     const filename = `Receipt_${recNum}.pdf`;
 
@@ -661,14 +836,16 @@ export const FeeReceiptsPage: React.FC = () => {
     // Exact full-bleed placement with 0 bottom gap
     pdf.addImage(imgData, 'PNG', 0, 0, 516.64, 568.11, undefined, 'FAST');
     const blob = pdf.output('blob');
-    return { pdf, blob, filename };
+    const result = { pdf, blob, filename };
+    lastPdfCacheRef.current = { signature, ...result };
+    return result;
   };
 
   const handleDownloadPdf = async () => {
     if (!isReceiptModalOpen) return;
     try {
       setIsGeneratingPdf(true);
-      const { pdf, filename } = await generateReceiptPdf();
+      const { pdf, filename } = await getOrGenerateReceiptPdf();
       pdf.save(filename);
       success(`Receipt PDF (${filename}) downloaded successfully!`, 'Downloaded');
     } catch (err: any) {
@@ -683,7 +860,7 @@ export const FeeReceiptsPage: React.FC = () => {
     if (!isReceiptModalOpen) return;
     try {
       setIsGeneratingPdf(true);
-      const { pdf, blob, filename } = await generateReceiptPdf();
+      const { pdf, blob, filename } = await getOrGenerateReceiptPdf();
 
       const rawPhone = selectedReceipt?.guest?.contact_no || selectedReceipt?.guest?.guardian_phone || '';
       const cleanPhone = rawPhone.replace(/\D/g, '');
@@ -1537,7 +1714,7 @@ export const FeeReceiptsPage: React.FC = () => {
                           }}
                         >
                           <img
-                            src={zellaReceiptLogo}
+                            src={embeddedLogoSrc || zellaReceiptLogo}
                             alt="Zella Ladies Hostel"
                             style={{
                               position: 'absolute',

@@ -1,7 +1,9 @@
 import re
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.api.deps import require_staff_or_admin
@@ -110,9 +112,12 @@ def get_fee_receipts(
 
 @router.get("/next-number")
 def get_next_receipt_number(
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_staff_or_admin)
 ):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     return {"receipt_no": generate_receipt_number(db)}
 
 
@@ -196,12 +201,6 @@ def create_fee_receipt(
     clean_fee_type = (receipt_in.fee_type or "").strip() or "Hostel Accommodation Fee"
     clean_manual_room = (receipt_in.manual_room or "").strip() or None
 
-    requested_no = (receipt_in.receipt_no or "").strip()
-    if requested_no.isdigit() and int(requested_no) >= 1000 and not _receipt_number_exists(db, requested_no):
-        receipt_no = requested_no
-    else:
-        receipt_no = generate_receipt_number(db)
-
     # Calculate paid and balance amounts
     paid = receipt_in.paid_amount if receipt_in.paid_amount is not None else (receipt_in.amount - receipt_in.discount)
     balance = receipt_in.balance_amount
@@ -230,41 +229,60 @@ def create_fee_receipt(
             period_start = period_start or calc_start
             period_end = period_end or calc_end
 
-    receipt = FeeReceipt(
-        receipt_no=receipt_no,
-        guest_id=guest.id if guest else None,
-        guest_name=resolved_guest_name,
-        manual_room=clean_manual_room,
-        admission_id=receipt_in.admission_id or (adm.id if adm else None),
-        date=receipt_in.date,
-        fee_type=clean_fee_type,
-        amount=receipt_in.amount,
-        discount=receipt_in.discount,
-        paid_amount=paid,
-        balance_amount=balance,
-        payment_mode=receipt_in.payment_mode,
-        payment_reference=receipt_in.payment_reference,
-        period_start=period_start,
-        period_end=period_end,
-        remarks=receipt_in.remarks
-    )
-    db.add(receipt)
-    db.flush()
-
-    # Automatically create an Account Transaction for this receipt (Income = Cr)
     pay_channel = "Bank" if receipt_in.payment_mode in ["Bank", "UPI", "Card"] else "Cash"
-    tx = AccountTransaction(
-        date=receipt_in.date,
-        transaction_type="Guest" if guest else "Plain",
-        guest_id=guest.id if guest else None,
-        particulars=f"{clean_fee_type} from {resolved_guest_name} (Receipt #{receipt_no})",
-        amount=paid,
-        payment_channel=pay_channel,
-        entry_type="Cr",
-        reference_no=receipt_no
-    )
-    db.add(tx)
+    last_error: Optional[Exception] = None
 
-    db.commit()
-    db.refresh(receipt)
-    return serialize_receipt(receipt, db)
+    for _ in range(5):
+        try:
+            # Serialize concurrent receipt number generation inside PostgreSQL transactions
+            if db.bind and db.bind.dialect.name == "postgresql":
+                db.execute(text("SELECT pg_advisory_xact_lock(904210)"))
+
+            receipt_no = generate_receipt_number(db)
+
+            receipt = FeeReceipt(
+                receipt_no=receipt_no,
+                guest_id=guest.id if guest else None,
+                guest_name=resolved_guest_name,
+                manual_room=clean_manual_room,
+                admission_id=receipt_in.admission_id or (adm.id if adm else None),
+                date=receipt_in.date,
+                fee_type=clean_fee_type,
+                amount=receipt_in.amount,
+                discount=receipt_in.discount,
+                paid_amount=paid,
+                balance_amount=balance,
+                payment_mode=receipt_in.payment_mode,
+                payment_reference=receipt_in.payment_reference,
+                period_start=period_start,
+                period_end=period_end,
+                remarks=receipt_in.remarks
+            )
+            db.add(receipt)
+            db.flush()
+
+            # Automatically create an Account Transaction for this receipt (Income = Cr)
+            tx = AccountTransaction(
+                date=receipt_in.date,
+                transaction_type="Guest" if guest else "Plain",
+                guest_id=guest.id if guest else None,
+                particulars=f"{clean_fee_type} from {resolved_guest_name} (Receipt #{receipt_no})",
+                amount=paid,
+                payment_channel=pay_channel,
+                entry_type="Cr",
+                reference_no=receipt_no
+            )
+            db.add(tx)
+
+            db.commit()
+            db.refresh(receipt)
+            return serialize_receipt(receipt, db)
+        except IntegrityError as exc:
+            db.rollback()
+            last_error = exc
+            continue
+
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Could not allocate a unique receipt number due to concurrent requests. Please retry."
+    ) from last_error
