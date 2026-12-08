@@ -147,19 +147,9 @@ def update_fee_receipt(
     old_receipt_no = receipt.receipt_no
     update_data = receipt_in.model_dump(exclude_unset=True)
 
-    # Validate unique receipt_no if edited
-    if "receipt_no" in update_data:
-        new_no = (update_data["receipt_no"] or "").strip()
-        if not new_no:
-            raise HTTPException(status_code=400, detail="Receipt number cannot be empty")
-        if new_no != old_receipt_no:
-            dup = db.query(FeeReceipt).filter(
-                FeeReceipt.receipt_no == new_no,
-                FeeReceipt.id != receipt_id
-            ).first()
-            if dup:
-                raise HTTPException(status_code=400, detail=f"Receipt number {new_no} already exists")
-        update_data["receipt_no"] = new_no
+    # Receipt number and original receipt date are immutable once saved
+    update_data.pop("receipt_no", None)
+    update_data.pop("date", None)
 
     for field, val in update_data.items():
         setattr(receipt, field, val)

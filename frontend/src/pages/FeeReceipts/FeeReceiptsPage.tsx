@@ -41,11 +41,9 @@ import {
   Search,
   ChevronDown,
   Check,
-  RotateCcw,
   Save,
   Loader2,
   Pencil,
-  X,
 } from 'lucide-react';
 
 const WhatsAppSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -402,16 +400,8 @@ export const FeeReceiptsPage: React.FC = () => {
   };
 
   const handleStartEditReceipt = () => {
-    if (isManualDraft || !selectedReceipt || !canEditSavedReceipt) return;
+    if (isManualDraft || !selectedReceipt || !canEditSavedReceipt || isEditingReceipt) return;
     setIsEditingReceipt(true);
-  };
-
-  const handleCancelReceiptEdit = () => {
-    if (selectedReceipt) {
-      setReceiptEditState(buildStateFromReceipt(selectedReceipt));
-    }
-    setIsEditingReceipt(false);
-    setPendingShareTarget(null);
   };
 
   const handleSaveReceiptEdits = async () => {
@@ -526,34 +516,6 @@ export const FeeReceiptsPage: React.FC = () => {
       saveInFlightRef.current = false;
       setIsSavingReceipt(false);
     }
-  };
-
-  const handleResetReceiptEdits = () => {
-    if (isManualDraft) {
-      const todayISTDMY = formatDateDMY(getTodayISTISODate());
-      setReceiptEditState({
-        guestName: '',
-        roomNo: '',
-        receiptNo: manualBaseReceiptNo || receiptEditState.receiptNo,
-        receiptDate: todayISTDMY,
-        description: '',
-        amount: '',
-        paymentMode: 'UPI',
-        transactionDate: todayISTDMY,
-        refundPolicyTitle: 'REFUND POLICY',
-        refundPolicyText:
-          'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
-        feeStructureTitle: 'FEE STRUCTURE',
-        showSealAndSignature: false,
-        redAccent: true,
-      });
-      success('Manual receipt fields cleared.');
-      return;
-    }
-
-    if (!selectedReceipt) return;
-    setReceiptEditState(buildStateFromReceipt(selectedReceipt));
-    success('Receipt fields restored to original database values.');
   };
 
   const handleResidentChange = (guestId: string) => {
@@ -696,6 +658,10 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const handleDownloadPdf = async () => {
     if (!isReceiptModalOpen) return;
+    if (isManualDraft || isEditingReceipt || !selectedReceipt) {
+      toastError('Please save receipt details before downloading PDF.');
+      return;
+    }
     const actionKey = `${currentReceiptKey}:download`;
     if (actionInFlightRef.current === actionKey) return;
 
@@ -774,6 +740,10 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const handleShareWhatsApp = async () => {
     if (!isReceiptModalOpen) return;
+    if (isManualDraft || isEditingReceipt || !selectedReceipt) {
+      toastError('Please save receipt details before sharing PDF on WhatsApp.');
+      return;
+    }
     const actionKey = `${currentReceiptKey}:whatsapp`;
     if (actionInFlightRef.current === actionKey) return;
 
@@ -1300,9 +1270,9 @@ export const FeeReceiptsPage: React.FC = () => {
             </div>
 
             <Input
-              label="Receipt Date (IST)"
+              label="Receipt Date"
               type="text"
-              value={formatDateDDMMYYYY(formData.date)}
+              value={formatDateDMY(formData.date)}
               readOnly
               aria-readonly="true"
               tabIndex={-1}
@@ -1432,6 +1402,8 @@ export const FeeReceiptsPage: React.FC = () => {
         {isReceiptModalOpen && (() => {
           const isReceiptSaved = !isManualDraft && selectedReceipt !== null;
           const isFormEditable = isManualDraft || isEditingReceipt;
+          const canEditButton = isReceiptSaved && canEditSavedReceipt && !isEditingReceipt;
+          const canExportPdf = isReceiptSaved && !isEditingReceipt;
           const isUpiOrBank =
             receiptEditState.paymentMode.toUpperCase().includes('UPI') ||
             receiptEditState.paymentMode.toUpperCase().includes('BANK') ||
@@ -1445,20 +1417,6 @@ export const FeeReceiptsPage: React.FC = () => {
             <div className="flex flex-col gap-4">
               {/* RECEIPT LIVE EDITOR (PERMANENTLY VISIBLE) */}
               <div className="bg-slate-50/60 border border-slate-200 rounded-xl overflow-hidden shadow-xs p-3 sm:p-4 text-xs">
-                {isReceiptSaved && canEditSavedReceipt && !isEditingReceipt && (
-                  <div className="flex justify-end mb-2.5">
-                    <button
-                      type="button"
-                      onClick={handleStartEditReceipt}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] text-[11px] font-bold text-primary bg-white border border-primary/30 hover:bg-primary-50 rounded-lg transition-colors shadow-2xs cursor-pointer"
-                      title="Edit receipt details"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                  </div>
-                )}
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       {/* Red Field: Guest Name */}
                       <div>
@@ -1639,42 +1597,36 @@ export const FeeReceiptsPage: React.FC = () => {
                         </select>
                       </div>
 
-                      {/* Action Buttons (Visible only while creating manual receipt or editing saved receipt) */}
-                      {isFormEditable && (
-                        <div className="sm:col-span-2 md:col-span-1 flex items-end gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={handleSaveReceiptEdits}
-                            disabled={isSavingReceipt}
-                            className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
-                          >
-                            <Save className="w-3.5 h-3.5" />
-                            <span>{isSavingReceipt ? 'Saving...' : 'Save Changes'}</span>
-                          </button>
-                          {isEditingReceipt ? (
-                            <button
-                              type="button"
-                              onClick={handleCancelReceiptEdit}
-                              disabled={isSavingReceipt}
-                              className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                              title="Cancel editing and restore saved values"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              <span>Cancel</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={handleResetReceiptEdits}
-                              className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                              title="Clear fields"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                              <span>Reset</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      {/* Action Buttons: Save + Edit (in former Reset slot) */}
+                      <div className="sm:col-span-2 md:col-span-1 flex items-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleSaveReceiptEdits}
+                          disabled={!isFormEditable || isSavingReceipt}
+                          className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 disabled:opacity-45 disabled:hover:bg-primary disabled:cursor-not-allowed rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>{isSavingReceipt ? 'Saving...' : 'Save'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleStartEditReceipt}
+                          disabled={!canEditButton}
+                          className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-45 disabled:hover:bg-white disabled:cursor-not-allowed rounded-lg flex items-center justify-center gap-1 transition-colors"
+                          title={
+                            isManualDraft
+                              ? 'Save receipt first to edit'
+                              : isEditingReceipt
+                              ? 'Currently editing receipt'
+                              : !canEditSavedReceipt
+                              ? 'You do not have permission to edit receipts'
+                              : 'Edit saved receipt details'
+                          }
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      </div>
                 </div>
               </div>
 
@@ -2019,8 +1971,9 @@ export const FeeReceiptsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={isReadyToShare ? handleReadyShareTap : handleShareWhatsApp}
-                      disabled={isSharingThis}
-                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 active:scale-[0.98]"
+                      disabled={!canExportPdf || isSharingThis}
+                      title={!canExportPdf ? 'Save receipt details before sharing PDF' : undefined}
+                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
                     >
                       {isSharingThis ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -2046,7 +1999,8 @@ export const FeeReceiptsPage: React.FC = () => {
                         )
                       }
                       onClick={handleDownloadPdf}
-                      disabled={isDownloadingThis}
+                      disabled={!canExportPdf || isDownloadingThis}
+                      title={!canExportPdf ? 'Save receipt details before downloading PDF' : undefined}
                       className="w-full sm:w-auto"
                     >
                       {isDownloadingThis ? 'Generating PDF...' : 'Download PDF'}
