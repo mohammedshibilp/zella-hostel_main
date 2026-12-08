@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, UserRole, AuthState } from '../types';
 import { authService } from '../services/authService';
+import { clearReceiptPdfCache } from '../utils/receiptPdfService';
 
 interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<void>;
@@ -46,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    clearReceiptPdfCache();
     localStorage.removeItem('hostel_token');
     localStorage.removeItem('hostel_role');
     localStorage.removeItem('hostel_user');

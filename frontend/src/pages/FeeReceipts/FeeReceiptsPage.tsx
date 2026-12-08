@@ -1,7 +1,4 @@
 import React, { useEffect, useState, useRef } from 'react';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
-import { toPng } from 'html-to-image';
 import { feeReceiptService } from '../../services/feeReceiptService';
 import { guestService } from '../../services/guestService';
 import { FeeReceipt, Guest } from '../../types';
@@ -14,6 +11,14 @@ import { Card } from '../../components/Card';
 import { useToast } from '../../context/ToastContext';
 import { ZellaHostelSeal } from '../../components/ZellaHostelSeal';
 import zellaReceiptLogo from '../../assets/zella_receipt_logo.png';
+import {
+  preloadReceiptAssets,
+  loadEmbeddedLogoDataUrl,
+  getCachedReceiptPdf,
+  getOrGenerateReceiptPdf,
+  invalidateReceiptPdfCache,
+  downloadReceiptPdfBlob,
+} from '../../utils/receiptPdfService';
 import {
   calculateBillingPeriod,
   getCycleForDate,
@@ -46,114 +51,6 @@ const WhatsAppSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }
   </svg>
 );
 
-let cachedLogoDataUrlPromise: Promise<string> | null = null;
-
-const loadEmbeddedLogoDataUrl = (): Promise<string> => {
-  if (zellaReceiptLogo.startsWith('data:')) {
-    return Promise.resolve(zellaReceiptLogo);
-  }
-  if (!cachedLogoDataUrlPromise) {
-    cachedLogoDataUrlPromise = fetch(zellaReceiptLogo)
-      .then((res) => {
-        if (!res.ok) throw new Error('Logo fetch failed');
-        return res.blob();
-      })
-      .then(
-        (blob) =>
-          new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              if (typeof reader.result === 'string' && reader.result.startsWith('data:')) {
-                resolve(reader.result);
-              } else {
-                reject(new Error('Failed to read logo blob'));
-              }
-            };
-            reader.onerror = () => reject(new Error('FileReader error'));
-            reader.readAsDataURL(blob);
-          })
-      )
-      .catch(() => {
-        cachedLogoDataUrlPromise = null;
-        return zellaReceiptLogo;
-      });
-  }
-  return cachedLogoDataUrlPromise;
-};
-
-const loadDecodedImage = (src: string): Promise<HTMLImageElement> =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = async () => {
-      try {
-        if (typeof img.decode === 'function') {
-          await img.decode();
-        }
-      } catch {
-        // Ignore decode errors once onload has fired
-      }
-      resolve(img);
-    };
-    img.onerror = () => reject(new Error('Failed to load image'));
-    img.src = src;
-  });
-
-const ensureLogoRenderedInCapture = async (
-  capturedDataUrl: string,
-  logoDataUrl: string
-): Promise<string> => {
-  try {
-    const [capturedImg, logoImg] = await Promise.all([
-      loadDecodedImage(capturedDataUrl),
-      loadDecodedImage(logoDataUrl),
-    ]);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = capturedImg.naturalWidth || capturedImg.width;
-    canvas.height = capturedImg.naturalHeight || capturedImg.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || canvas.width === 0 || canvas.height === 0) return capturedDataUrl;
-
-    ctx.drawImage(capturedImg, 0, 0);
-
-    const scaleX = canvas.width / 688;
-    const scaleY = canvas.height / 758;
-    const boxX = Math.max(0, Math.floor(56 * scaleX));
-    const boxY = Math.max(0, Math.floor(42 * scaleY));
-    const boxW = Math.max(1, Math.floor(160 * scaleX));
-    const boxH = Math.max(1, Math.floor(73 * scaleY));
-
-    const region = ctx.getImageData(boxX, boxY, boxW, boxH).data;
-    let nonWhitePixels = 0;
-    for (let i = 0; i < region.length; i += 16) {
-      if (region[i] < 235 || region[i + 1] < 235 || region[i + 2] < 235) {
-        nonWhitePixels++;
-        if (nonWhitePixels > 25) break;
-      }
-    }
-
-    if (nonWhitePixels <= 25 && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
-      const drawX = (56 - 53.5) * scaleX;
-      const drawY = (42 - 40.2) * scaleY;
-      const drawW = 318 * scaleX;
-      const drawH = drawW * (logoImg.naturalHeight / logoImg.naturalWidth);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(56 * scaleX, 42 * scaleY, 160 * scaleX, 73 * scaleY);
-      ctx.clip();
-      ctx.drawImage(logoImg, drawX, drawY, drawW, drawH);
-      ctx.restore();
-      return canvas.toDataURL('image/png', 1.0);
-    }
-
-    return capturedDataUrl;
-  } catch {
-    return capturedDataUrl;
-  }
-};
-
 export const FeeReceiptsPage: React.FC = () => {
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
@@ -165,7 +62,13 @@ export const FeeReceiptsPage: React.FC = () => {
   const [selectedReceipt, setSelectedReceipt] = useState<FeeReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSavingReceipt, setIsSavingReceipt] = useState<boolean>(false);
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
+  const [loadingActionKey, setLoadingActionKey] = useState<string | null>(null);
+  const [pendingShareTarget, setPendingShareTarget] = useState<{
+    receiptKey: string;
+    signature: string;
+    guestName: string;
+    filename: string;
+  } | null>(null);
   const [isResidentDropdownOpen, setIsResidentDropdownOpen] = useState<boolean>(false);
   const [residentSearch, setResidentSearch] = useState<string>('');
   const [previewScale, setPreviewScale] = useState<number>(1);
@@ -193,14 +96,19 @@ export const FeeReceiptsPage: React.FC = () => {
   const previewScaleWrapperRef = useRef<HTMLDivElement>(null);
   const residentDropdownRef = useRef<HTMLDivElement>(null);
   const saveInFlightRef = useRef<boolean>(false);
-  const lastPdfCacheRef = useRef<{
-    signature: string;
-    pdf: jsPDF;
-    blob: Blob;
-    filename: string;
-  } | null>(null);
+  const actionInFlightRef = useRef<string | null>(null);
+
+  const currentReceiptKey = selectedReceipt
+    ? `receipt:${selectedReceipt.id}`
+    : `manual-draft:${manualBaseReceiptNo || receiptEditState.receiptNo || 'new'}`;
+
+  const currentPdfSignature = JSON.stringify({
+    receiptKey: currentReceiptKey,
+    receiptEditState,
+  });
 
   useEffect(() => {
+    preloadReceiptAssets();
     loadEmbeddedLogoDataUrl()
       .then((dataUrl) => {
         if (dataUrl) setEmbeddedLogoSrc(dataUrl);
@@ -209,8 +117,12 @@ export const FeeReceiptsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    lastPdfCacheRef.current = null;
-  }, [receiptEditState, selectedReceipt?.id, isManualDraft, embeddedLogoSrc]);
+    setPendingShareTarget((prev) =>
+      prev && (prev.receiptKey !== currentReceiptKey || prev.signature !== currentPdfSignature)
+        ? null
+        : prev
+    );
+  }, [currentReceiptKey, currentPdfSignature]);
 
   const [formData, setFormData] = useState({
     guest_id: '',
@@ -227,7 +139,7 @@ export const FeeReceiptsPage: React.FC = () => {
     remarks: '',
   });
 
-  const { success, error: toastError } = useToast();
+  const { success, error: toastError, info } = useToast();
 
   const loadData = async () => {
     try {
@@ -531,7 +443,7 @@ export const FeeReceiptsPage: React.FC = () => {
         };
 
         const created = await feeReceiptService.createReceipt(createPayload);
-        lastPdfCacheRef.current = null;
+        invalidateReceiptPdfCache(currentReceiptKey);
         setSelectedReceipt(created);
         setIsManualDraft(false);
         setReceiptEditState((prev) => ({
@@ -555,6 +467,7 @@ export const FeeReceiptsPage: React.FC = () => {
         }
 
         const updated = await feeReceiptService.updateReceipt(selectedReceipt.id, updatePayload);
+        invalidateReceiptPdfCache(currentReceiptKey);
         setSelectedReceipt((prev) => (prev ? { ...prev, ...updated } : prev));
         setReceipts((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
         success('Receipt customization saved successfully!', 'Saved');
@@ -719,7 +632,7 @@ export const FeeReceiptsPage: React.FC = () => {
       };
 
       const newRec = await feeReceiptService.createReceipt(payload);
-      lastPdfCacheRef.current = null;
+      invalidateReceiptPdfCache(`receipt:${newRec.id}`);
       success(`Receipt ${newRec.receipt_no} generated!`, 'Payment Recorded');
       setIsCreateOpen(false);
       await loadData();
@@ -731,186 +644,196 @@ export const FeeReceiptsPage: React.FC = () => {
     }
   };
 
-  const getOrGenerateReceiptPdf = async (): Promise<{
-    pdf: jsPDF;
-    blob: Blob;
-    filename: string;
-  }> => {
-    const signature = JSON.stringify({
-      id: selectedReceipt?.id ?? 'draft',
-      receiptEditState,
-      embedded: embeddedLogoSrc.startsWith('data:'),
-    });
+  const openWhatsAppFallbackUrl = (guestName: string, filename: string) => {
+    const rawPhone = selectedReceipt?.guest?.contact_no || selectedReceipt?.guest?.guardian_phone || '';
+    const cleanPhone = rawPhone.replace(/\D/g, '');
+    const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
 
-    if (lastPdfCacheRef.current && lastPdfCacheRef.current.signature === signature) {
-      return {
-        pdf: lastPdfCacheRef.current.pdf,
-        blob: lastPdfCacheRef.current.blob,
-        filename: lastPdfCacheRef.current.filename,
-      };
-    }
+    const messageText = encodeURIComponent(guestName);
+    const waUrl = phoneWithCountry
+      ? messageText
+        ? `https://wa.me/${phoneWithCountry}?text=${messageText}`
+        : `https://wa.me/${phoneWithCountry}`
+      : messageText
+      ? `https://wa.me/?text=${messageText}`
+      : `https://wa.me/`;
 
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    success(`Receipt PDF downloaded! Please attach ${filename} in WhatsApp chat.`, 'WhatsApp PDF Ready');
+  };
+
+  const generateReceiptPdfForCurrentView = async () => {
     const printEl = document.getElementById('printable-receipt');
     if (!printEl) throw new Error('Receipt element not found');
-
-    const logoDataUrl = await loadEmbeddedLogoDataUrl();
-    if (logoDataUrl && logoDataUrl !== embeddedLogoSrc) {
-      setEmbeddedLogoSrc(logoDataUrl);
-    }
-
-    const imgs = Array.from(printEl.querySelectorAll('img'));
-    await Promise.all(
-      imgs.map(async (img) => {
-        if (logoDataUrl && img.getAttribute('alt') === 'Zella Ladies Hostel') {
-          if (img.src !== logoDataUrl) {
-            img.src = logoDataUrl;
-          }
-        }
-        if (!img.complete) {
-          await new Promise<void>((resolve) => {
-            img.addEventListener('load', () => resolve(), { once: true });
-            img.addEventListener('error', () => resolve(), { once: true });
-          });
-        }
-        if (typeof img.decode === 'function') {
-          await img.decode().catch(() => {});
-        }
-      })
-    );
-
-    const scaleWrapper = previewScaleWrapperRef.current;
-    const prevTransform = scaleWrapper ? scaleWrapper.style.transform : '';
-    if (scaleWrapper) {
-      scaleWrapper.style.transform = 'none';
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-    }
-
-    let imgData: string;
-    try {
-      if (document.fonts?.ready) {
-        await document.fonts.ready;
-      }
-      // Explicitly wait for the exact Montserrat weights to be fully loaded
-      if (document.fonts?.load) {
-        await Promise.all([
-          document.fonts.load('400 12px Montserrat'),
-          document.fonts.load('500 12px Montserrat'),
-          document.fonts.load('600 12px Montserrat'),
-          document.fonts.load('700 12px Montserrat'),
-          document.fonts.load('800 12px Montserrat'),
-        ]).catch(() => {});
-      }
-      imgData = await toPng(printEl, {
-        quality: 1.0,
-        pixelRatio: 3,
-        backgroundColor: '#ffffff',
-        cacheBust: false,
-      });
-    } catch (err) {
-      console.warn('toPng fallback to html2canvas:', err);
-      const canvas = await html2canvas(printEl, {
-        scale: 3,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: 0,
-      });
-      imgData = canvas.toDataURL('image/png', 1.0);
-    } finally {
-      if (scaleWrapper) {
-        scaleWrapper.style.transform = prevTransform;
-      }
-    }
-
-    imgData = await ensureLogoRenderedInCapture(imgData, logoDataUrl || embeddedLogoSrc);
-
     const recNum = receiptEditState.receiptNo || selectedReceipt?.receipt_no || 'Receipt';
-    const filename = `Receipt_${recNum}.pdf`;
-
-    // Authentic 1:1 match with master ZELLA RECEIPT.pdf (516.64 pt x 568.11 pt / 182.26mm x 200.42mm)
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'pt',
-      format: [516.64, 568.11],
+    return getOrGenerateReceiptPdf({
+      receiptKey: currentReceiptKey,
+      signature: currentPdfSignature,
+      receiptNo: recNum,
+      printElement: printEl,
+      scaleWrapper: previewScaleWrapperRef.current,
     });
-
-    // Exact full-bleed placement with 0 bottom gap
-    pdf.addImage(imgData, 'PNG', 0, 0, 516.64, 568.11, undefined, 'FAST');
-    const blob = pdf.output('blob');
-    const result = { pdf, blob, filename };
-    lastPdfCacheRef.current = { signature, ...result };
-    return result;
   };
 
   const handleDownloadPdf = async () => {
     if (!isReceiptModalOpen) return;
+    const actionKey = `${currentReceiptKey}:download`;
+    if (actionInFlightRef.current === actionKey) return;
+
+    // Fast path: download cached PDF immediately when available
+    const cached = getCachedReceiptPdf(currentReceiptKey, currentPdfSignature);
+    if (cached) {
+      actionInFlightRef.current = actionKey;
+      try {
+        downloadReceiptPdfBlob(cached.blob, cached.filename);
+        success(`Receipt PDF (${cached.filename}) downloaded successfully!`, 'Downloaded');
+      } finally {
+        window.setTimeout(() => {
+          if (actionInFlightRef.current === actionKey) {
+            actionInFlightRef.current = null;
+          }
+        }, 300);
+      }
+      return;
+    }
+
+    actionInFlightRef.current = actionKey;
+    setLoadingActionKey(actionKey);
     try {
-      setIsGeneratingPdf(true);
-      const { pdf, filename } = await getOrGenerateReceiptPdf();
-      pdf.save(filename);
-      success(`Receipt PDF (${filename}) downloaded successfully!`, 'Downloaded');
+      const result = await generateReceiptPdfForCurrentView();
+      downloadReceiptPdfBlob(result.blob, result.filename);
+      success(`Receipt PDF (${result.filename}) downloaded successfully!`, 'Downloaded');
     } catch (err: any) {
       console.error('PDF download error:', err);
       toastError('Failed to generate PDF receipt. You can try Print Receipt instead.');
     } finally {
-      setIsGeneratingPdf(false);
+      actionInFlightRef.current = null;
+      setLoadingActionKey((prev) => (prev === actionKey ? null : prev));
     }
   };
 
-  const handleShareWhatsApp = async () => {
-    if (!isReceiptModalOpen) return;
-    try {
-      setIsGeneratingPdf(true);
-      const { pdf, blob, filename } = await getOrGenerateReceiptPdf();
+  const sharePreparedPdf = async (
+    blob: Blob,
+    filename: string,
+    guestName: string,
+    receiptKey: string,
+    signature: string
+  ) => {
+    const pdfFile = new File([blob], filename, { type: 'application/pdf' });
 
-      const rawPhone = selectedReceipt?.guest?.contact_no || selectedReceipt?.guest?.guardian_phone || '';
-      const cleanPhone = rawPhone.replace(/\D/g, '');
-      const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-
-      const guestName = (
-        receiptEditState.guestName ||
-        selectedReceipt?.guest?.name ||
-        selectedReceipt?.guest_name ||
-        ''
-      ).trim();
-
-      const pdfFile = new File([blob], filename, { type: 'application/pdf' });
-
-      // 1. Mobile Web Share API with files support
-      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      try {
         await navigator.share({
           files: [pdfFile],
           ...(guestName ? { title: guestName, text: guestName } : {}),
         });
+        setPendingShareTarget(null);
         success('Receipt PDF shared successfully!', 'Shared');
-        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          return;
+        }
+        if (err?.name === 'NotAllowedError') {
+          setPendingShareTarget({
+            receiptKey,
+            signature,
+            guestName,
+            filename,
+          });
+          info('Receipt PDF is ready. Tap "Tap to Share PDF" to open WhatsApp.', 'Ready to Share');
+          return;
+        }
+        throw err;
       }
+      return;
+    }
 
-      // 2. Desktop fallback: Download exact A4 PDF and open WhatsApp chat
-      pdf.save(filename);
+    // Desktop / non-WebShare-files fallback: reuse the exact generated Blob
+    downloadReceiptPdfBlob(blob, filename);
+    openWhatsAppFallbackUrl(guestName, filename);
+  };
 
-      const messageText = encodeURIComponent(guestName);
+  const handleShareWhatsApp = async () => {
+    if (!isReceiptModalOpen) return;
+    const actionKey = `${currentReceiptKey}:whatsapp`;
+    if (actionInFlightRef.current === actionKey) return;
 
-      const waUrl = phoneWithCountry
-        ? messageText
-          ? `https://wa.me/${phoneWithCountry}?text=${messageText}`
-          : `https://wa.me/${phoneWithCountry}`
-        : messageText
-        ? `https://wa.me/?text=${messageText}`
-        : `https://wa.me/`;
+    const guestName = (
+      receiptEditState.guestName ||
+      selectedReceipt?.guest?.name ||
+      selectedReceipt?.guest_name ||
+      ''
+    ).trim();
 
-      window.open(waUrl, '_blank');
-      success(`Receipt PDF downloaded! Please attach ${filename} in WhatsApp chat.`, 'WhatsApp PDF Ready');
+    // Fast path: check cache synchronously so navigator.share preserves direct user activation
+    const cached = getCachedReceiptPdf(currentReceiptKey, currentPdfSignature);
+    if (cached) {
+      actionInFlightRef.current = actionKey;
+      setLoadingActionKey(actionKey);
+      try {
+        await sharePreparedPdf(
+          cached.blob,
+          cached.filename,
+          guestName,
+          currentReceiptKey,
+          currentPdfSignature
+        );
+      } catch (err: any) {
+        console.error('WhatsApp share error:', err);
+        toastError('Failed to share PDF. You can use "Download PDF" instead.');
+      } finally {
+        actionInFlightRef.current = null;
+        setLoadingActionKey((prev) => (prev === actionKey ? null : prev));
+      }
+      return;
+    }
+
+    actionInFlightRef.current = actionKey;
+    setLoadingActionKey(actionKey);
+    try {
+      const generated = await generateReceiptPdfForCurrentView();
+      await sharePreparedPdf(
+        generated.blob,
+        generated.filename,
+        guestName,
+        currentReceiptKey,
+        currentPdfSignature
+      );
     } catch (err: any) {
-      if (err.name === 'AbortError') {
-        return;
-      }
       console.error('WhatsApp share error:', err);
       toastError('Failed to share PDF. You can use "Download PDF" instead.');
     } finally {
-      setIsGeneratingPdf(false);
+      actionInFlightRef.current = null;
+      setLoadingActionKey((prev) => (prev === actionKey ? null : prev));
+    }
+  };
+
+  const handleReadyShareTap = async () => {
+    if (!pendingShareTarget) return;
+    const cached = getCachedReceiptPdf(pendingShareTarget.receiptKey, pendingShareTarget.signature);
+    if (!cached) {
+      setPendingShareTarget(null);
+      await handleShareWhatsApp();
+      return;
+    }
+    const actionKey = `${pendingShareTarget.receiptKey}:whatsapp`;
+    if (actionInFlightRef.current === actionKey) return;
+    actionInFlightRef.current = actionKey;
+    setLoadingActionKey(actionKey);
+    try {
+      await sharePreparedPdf(
+        cached.blob,
+        cached.filename,
+        pendingShareTarget.guestName,
+        pendingShareTarget.receiptKey,
+        pendingShareTarget.signature
+      );
+    } catch (err: any) {
+      console.error('WhatsApp ready-share error:', err);
+      toastError('Failed to share PDF. You can use "Download PDF" instead.');
+    } finally {
+      actionInFlightRef.current = null;
+      setLoadingActionKey((prev) => (prev === actionKey ? null : prev));
     }
   };
 
@@ -1977,31 +1900,56 @@ export const FeeReceiptsPage: React.FC = () => {
               </div>
 
               {/* Bottom Modal Actions */}
-              <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={handleShareWhatsApp}
-                  disabled={isGeneratingPdf}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 active:scale-[0.98]"
-                >
-                  {isGeneratingPdf ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <WhatsAppSvg className="w-4 h-4" />
-                  )}
-                  <span>Share PDF on WhatsApp</span>
-                </button>
+              {(() => {
+                const downloadActionKey = `${currentReceiptKey}:download`;
+                const whatsappActionKey = `${currentReceiptKey}:whatsapp`;
+                const isDownloadingThis = loadingActionKey === downloadActionKey;
+                const isSharingThis = loadingActionKey === whatsappActionKey;
+                const isReadyToShare =
+                  pendingShareTarget !== null &&
+                  pendingShareTarget.receiptKey === currentReceiptKey &&
+                  pendingShareTarget.signature === currentPdfSignature;
 
-                <Button
-                  variant="outline"
-                  icon={isGeneratingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                  onClick={handleDownloadPdf}
-                  disabled={isGeneratingPdf}
-                  className="w-full sm:w-auto"
-                >
-                  Download PDF
-                </Button>
-              </div>
+                return (
+                  <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={isReadyToShare ? handleReadyShareTap : handleShareWhatsApp}
+                      disabled={isSharingThis}
+                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 active:scale-[0.98]"
+                    >
+                      {isSharingThis ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <WhatsAppSvg className="w-4 h-4" />
+                      )}
+                      <span>
+                        {isSharingThis
+                          ? 'Preparing PDF...'
+                          : isReadyToShare
+                          ? 'Tap to Share PDF'
+                          : 'Share PDF on WhatsApp'}
+                      </span>
+                    </button>
+
+                    <Button
+                      variant="outline"
+                      icon={
+                        isDownloadingThis ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Download className="w-4 h-4" />
+                        )
+                      }
+                      onClick={handleDownloadPdf}
+                      disabled={isDownloadingThis}
+                      className="w-full sm:w-auto"
+                    >
+                      {isDownloadingThis ? 'Generating PDF...' : 'Download PDF'}
+                    </Button>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}
