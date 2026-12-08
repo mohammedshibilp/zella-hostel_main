@@ -120,16 +120,6 @@ export const LoginPage: React.FC = () => {
 
         {/* Login Card: Reduced compact size (460px max-width, 36px padding), 20px radius */}
         <div className="w-full bg-[#FFFFFF] rounded-[20px] border border-[#E8ECF2] shadow-[0_16px_40px_rgba(20,35,70,0.06)] p-5 sm:p-9 transition-all">
-          {/* Header */}
-          <div className="mb-6 sm:mb-7">
-            <h1 className="text-[26px] sm:text-[30px] font-bold text-[#172B55] tracking-tight leading-tight">
-              Welcome Back
-            </h1>
-            <p className="text-[13px] sm:text-[15px] text-[#71809B] mt-1.5 font-normal leading-normal">
-              Sign in to your Zella Ladies Hostel account
-            </p>
-          </div>
-
           {/* Inline Error Message */}
           {error && (
             <div
