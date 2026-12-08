@@ -9,6 +9,7 @@ import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Card } from '../../components/Card';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { ZellaHostelSeal } from '../../components/ZellaHostelSeal';
 import zellaReceiptLogo from '../../assets/zella_receipt_logo.png';
 import {
@@ -23,7 +24,7 @@ import {
   calculateBillingPeriod,
   getCycleForDate,
   formatDateDDMMYYYY,
-  toISODate,
+  getTodayISTISODate,
 } from '../../utils/billing';
 import {
   Plus,
@@ -43,6 +44,8 @@ import {
   RotateCcw,
   Save,
   Loader2,
+  Pencil,
+  X,
 } from 'lucide-react';
 
 const WhatsAppSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -58,6 +61,7 @@ export const FeeReceiptsPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState<boolean>(false);
   const [isManualDraft, setIsManualDraft] = useState<boolean>(false);
+  const [isEditingReceipt, setIsEditingReceipt] = useState<boolean>(false);
   const [manualBaseReceiptNo, setManualBaseReceiptNo] = useState<string>('');
   const [selectedReceipt, setSelectedReceipt] = useState<FeeReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -126,7 +130,7 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const [formData, setFormData] = useState({
     guest_id: '',
-    date: toISODate(new Date()),
+    date: getTodayISTISODate(),
     fee_type: 'Hostel Accommodation Fee',
     amount: '',
     discount: '0',
@@ -134,12 +138,14 @@ export const FeeReceiptsPage: React.FC = () => {
     balance_amount: '0',
     payment_mode: 'UPI',
     payment_reference: '',
-    period_start: toISODate(new Date()),
+    period_start: getTodayISTISODate(),
     period_end: '',
     remarks: '',
   });
 
   const { success, error: toastError, info } = useToast();
+  const { isStaff } = useAuth();
+  const canEditSavedReceipt = isStaff;
 
   const loadData = async () => {
     try {
@@ -289,36 +295,46 @@ export const FeeReceiptsPage: React.FC = () => {
     return 'Cash';
   };
 
-  // Synchronize receipt editor state whenever an existing receipt is opened
+  const extractSavedTransactionDate = (remarks?: string | null): string | null => {
+    if (!remarks) return null;
+    const match = remarks.match(/Transaction Date:\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
+    return match ? match[1] : null;
+  };
+
+  const buildStateFromReceipt = (rec: FeeReceipt) => {
+    const targetGuest = rec.guest;
+    const rawGuestName = rec.guest_name || targetGuest?.name || 'NAME';
+    const roomStr = resolveReceiptRoomLabel(rec);
+    const defaultDesc = rec.fee_type || 'July Month Rent';
+    const defaultAmt = (rec.paid_amount ?? rec.amount ?? 0).toLocaleString('en-IN');
+    const recDate = formatDateDMY(rec.date) || formatDateDMY(getTodayISTISODate());
+    const txDate = extractSavedTransactionDate(rec.remarks) || recDate;
+
+    return {
+      guestName: rawGuestName,
+      roomNo: roomStr,
+      receiptNo: rec.receipt_no || '1000',
+      receiptDate: recDate,
+      description: defaultDesc,
+      amount: defaultAmt,
+      paymentMode:
+        rec.payment_mode === 'Bank' || rec.payment_mode === 'Card'
+          ? 'UPI'
+          : rec.payment_mode || 'Cash',
+      transactionDate: txDate,
+      refundPolicyTitle: 'REFUND POLICY',
+      refundPolicyText:
+        'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
+      feeStructureTitle: 'FEE STRUCTURE',
+      showSealAndSignature: false,
+      redAccent: true,
+    };
+  };
+
+  // Synchronize receipt editor state whenever an existing receipt is opened (read-only)
   useEffect(() => {
     if (selectedReceipt && !isManualDraft) {
-      const targetGuest = selectedReceipt.guest;
-      const rawGuestName = targetGuest?.name || selectedReceipt.guest_name || 'NAME';
-      const roomStr = resolveReceiptRoomLabel(selectedReceipt);
-
-      const defaultDesc = selectedReceipt.fee_type || 'July Month Rent';
-      const defaultAmt = (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN');
-      const recDate = formatDateDMY(selectedReceipt.date) || formatDateDDMMYYYY(toISODate(new Date()));
-
-      setReceiptEditState({
-        guestName: rawGuestName,
-        roomNo: roomStr,
-        receiptNo: selectedReceipt.receipt_no || '1000',
-        receiptDate: recDate,
-        description: defaultDesc,
-        amount: defaultAmt,
-        paymentMode:
-          selectedReceipt.payment_mode === 'Bank' || selectedReceipt.payment_mode === 'Card'
-            ? 'UPI'
-            : selectedReceipt.payment_mode || 'Cash',
-        transactionDate: recDate,
-        refundPolicyTitle: 'REFUND POLICY',
-        refundPolicyText:
-          'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
-        feeStructureTitle: 'FEE STRUCTURE',
-        showSealAndSignature: false,
-        redAccent: true,
-      });
+      setReceiptEditState(buildStateFromReceipt(selectedReceipt));
     }
   }, [selectedReceipt?.id, selectedReceipt?.guest?.id, isManualDraft]);
 
@@ -339,13 +355,14 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const handleOpenExistingReceipt = (item: FeeReceipt) => {
     setIsManualDraft(false);
+    setIsEditingReceipt(false);
     setSelectedReceipt(item);
     setIsReceiptModalOpen(true);
   };
 
   const handleOpenManualReceipt = async () => {
-    const todayLocalISO = toISODate(new Date());
-    const todayLocalDMY = formatDateDMY(todayLocalISO);
+    const todayISTISO = getTodayISTISODate();
+    const todayISTDMY = formatDateDMY(todayISTISO);
     let nextReceiptNo = computeFallbackNextReceiptNo();
 
     try {
@@ -356,16 +373,17 @@ export const FeeReceiptsPage: React.FC = () => {
 
     setSelectedReceipt(null);
     setIsManualDraft(true);
+    setIsEditingReceipt(false);
     setManualBaseReceiptNo(nextReceiptNo);
     setReceiptEditState({
       guestName: '',
       roomNo: '',
       receiptNo: nextReceiptNo,
-      receiptDate: todayLocalDMY,
+      receiptDate: todayISTDMY,
       description: '',
       amount: '',
       paymentMode: 'UPI',
-      transactionDate: todayLocalDMY,
+      transactionDate: todayISTDMY,
       refundPolicyTitle: 'REFUND POLICY',
       refundPolicyText:
         'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
@@ -379,19 +397,35 @@ export const FeeReceiptsPage: React.FC = () => {
   const handleCloseReceiptModal = () => {
     setIsReceiptModalOpen(false);
     setIsManualDraft(false);
+    setIsEditingReceipt(false);
     setSelectedReceipt(null);
+  };
+
+  const handleStartEditReceipt = () => {
+    if (isManualDraft || !selectedReceipt || !canEditSavedReceipt) return;
+    setIsEditingReceipt(true);
+  };
+
+  const handleCancelReceiptEdit = () => {
+    if (selectedReceipt) {
+      setReceiptEditState(buildStateFromReceipt(selectedReceipt));
+    }
+    setIsEditingReceipt(false);
+    setPendingShareTarget(null);
   };
 
   const handleSaveReceiptEdits = async () => {
     if (saveInFlightRef.current || isSavingReceipt) return;
-    if (!isManualDraft && !selectedReceipt) return;
+    if (!isManualDraft && (!selectedReceipt || !isEditingReceipt)) return;
 
     const cleanName = receiptEditState.guestName.trim();
     const cleanDesc = receiptEditState.description.trim();
     const cleanRoom = receiptEditState.roomNo.trim();
     const cleanReceiptNo = receiptEditState.receiptNo.trim();
     const parsedAmount = parseFloat(receiptEditState.amount.replace(/,/g, '').trim());
-    const parsedReceiptISO = parseInputDateToISO(receiptEditState.receiptDate);
+    const parsedReceiptISO = isManualDraft
+      ? getTodayISTISODate()
+      : parseInputDateToISO(receiptEditState.receiptDate);
     const parsedTxISO = parseInputDateToISO(receiptEditState.transactionDate);
 
     if (!cleanName) {
@@ -444,32 +478,40 @@ export const FeeReceiptsPage: React.FC = () => {
 
         const created = await feeReceiptService.createReceipt(createPayload);
         invalidateReceiptPdfCache(currentReceiptKey);
+        invalidateReceiptPdfCache(`receipt:${created.id}`);
         setSelectedReceipt(created);
         setIsManualDraft(false);
-        setReceiptEditState((prev) => ({
-          ...prev,
-          receiptNo: created.receipt_no,
-        }));
+        setIsEditingReceipt(false);
+        setReceiptEditState(buildStateFromReceipt(created));
         setReceipts((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
         void loadData();
         success(`Manual receipt ${created.receipt_no} saved successfully!`, 'Receipt Saved');
       } else if (selectedReceipt) {
+        const savedDateISO = parseInputDateToISO(selectedReceipt.date) || parsedReceiptISO;
         const updatePayload: Partial<FeeReceipt> = {
           guest_name: cleanName,
-          date: parsedReceiptISO,
           fee_type: cleanDesc,
           paid_amount: parsedAmount,
           payment_mode: normalizedMode,
         };
-        if (!selectedReceipt.guest_id) {
+        if (!selectedReceipt.guest_id || cleanRoom !== resolveReceiptRoomLabel(selectedReceipt)) {
           updatePayload.manual_room = cleanRoom || null;
+        }
+        if (!selectedReceipt.guest_id) {
           updatePayload.amount = parsedAmount;
+        }
+        if (parsedTxISO !== savedDateISO) {
+          updatePayload.remarks = `Transaction Date: ${receiptEditState.transactionDate.trim()}`;
+        } else if (extractSavedTransactionDate(selectedReceipt.remarks)) {
+          updatePayload.remarks = null;
         }
 
         const updated = await feeReceiptService.updateReceipt(selectedReceipt.id, updatePayload);
         invalidateReceiptPdfCache(currentReceiptKey);
+        invalidateReceiptPdfCache(`receipt:${updated.id}`);
         setSelectedReceipt((prev) => (prev ? { ...prev, ...updated } : prev));
         setReceipts((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)));
+        setIsEditingReceipt(false);
         success('Receipt customization saved successfully!', 'Saved');
       }
     } catch (err: any) {
@@ -478,7 +520,7 @@ export const FeeReceiptsPage: React.FC = () => {
         err?.response?.data?.detail ||
           (isManualDraft
             ? 'Failed to save manual receipt to database. Please try again.'
-            : 'Could not save to database, but current preview is updated for print & download.')
+            : 'Could not save to database. Please try again.')
       );
     } finally {
       saveInFlightRef.current = false;
@@ -488,16 +530,16 @@ export const FeeReceiptsPage: React.FC = () => {
 
   const handleResetReceiptEdits = () => {
     if (isManualDraft) {
-      const todayLocalDMY = formatDateDMY(toISODate(new Date()));
+      const todayISTDMY = formatDateDMY(getTodayISTISODate());
       setReceiptEditState({
         guestName: '',
         roomNo: '',
         receiptNo: manualBaseReceiptNo || receiptEditState.receiptNo,
-        receiptDate: todayLocalDMY,
+        receiptDate: todayISTDMY,
         description: '',
         amount: '',
         paymentMode: 'UPI',
-        transactionDate: todayLocalDMY,
+        transactionDate: todayISTDMY,
         refundPolicyTitle: 'REFUND POLICY',
         refundPolicyText:
           'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
@@ -510,30 +552,7 @@ export const FeeReceiptsPage: React.FC = () => {
     }
 
     if (!selectedReceipt) return;
-    const targetGuest = selectedReceipt.guest;
-    const rawGuestName = targetGuest?.name || selectedReceipt.guest_name || 'NAME';
-    const roomStr = resolveReceiptRoomLabel(selectedReceipt);
-    const recDate = formatDateDMY(selectedReceipt.date) || '01/01/2026';
-
-    setReceiptEditState({
-      guestName: rawGuestName,
-      roomNo: roomStr,
-      receiptNo: selectedReceipt.receipt_no || '1000',
-      receiptDate: recDate,
-      description: selectedReceipt.fee_type || 'July Month Rent',
-      amount: (selectedReceipt.paid_amount ?? selectedReceipt.amount ?? 0).toLocaleString('en-IN'),
-      paymentMode:
-        selectedReceipt.payment_mode === 'Bank' || selectedReceipt.payment_mode === 'Card'
-          ? 'UPI'
-          : selectedReceipt.payment_mode || 'Cash',
-      transactionDate: recDate,
-      refundPolicyTitle: 'REFUND POLICY',
-      refundPolicyText:
-        'Refund Policies and Accommodation Charges are Determined Based on the Fee Structure Outlined within Specific Packages. We Ensure Transparency in all terms and Conditions. No Refunds will be issued for Stays of 20 days or more!',
-      feeStructureTitle: 'FEE STRUCTURE',
-      showSealAndSignature: false,
-      redAccent: true,
-    });
+    setReceiptEditState(buildStateFromReceipt(selectedReceipt));
     success('Receipt fields restored to original database values.');
   };
 
@@ -618,7 +637,7 @@ export const FeeReceiptsPage: React.FC = () => {
     try {
       const payload = {
         guest_id: parseInt(formData.guest_id, 10),
-        date: formData.date,
+        date: getTodayISTISODate(),
         fee_type: formData.fee_type,
         amount: parseFloat(formData.amount),
         discount: parseFloat(formData.discount) || 0,
@@ -1039,7 +1058,7 @@ export const FeeReceiptsPage: React.FC = () => {
   const handleOpenIssueModal = () => {
     const firstGuest = guests[0];
     let initialAmount = '';
-    const todayStr = toISODate(new Date());
+    const todayStr = getTodayISTISODate();
     let initialStart = todayStr;
     let initialEnd = '';
 
@@ -1281,11 +1300,13 @@ export const FeeReceiptsPage: React.FC = () => {
             </div>
 
             <Input
-              label="Receipt Date"
-              type="date"
-              value={formData.date}
-              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              required
+              label="Receipt Date (IST)"
+              type="text"
+              value={formatDateDDMMYYYY(formData.date)}
+              readOnly
+              aria-readonly="true"
+              tabIndex={-1}
+              className="bg-slate-100 border-slate-300 text-slate-900 font-semibold cursor-not-allowed focus:ring-0 focus:border-slate-300"
             />
           </div>
 
@@ -1409,6 +1430,8 @@ export const FeeReceiptsPage: React.FC = () => {
         maxWidth="3xl"
       >
         {isReceiptModalOpen && (() => {
+          const isReceiptSaved = !isManualDraft && selectedReceipt !== null;
+          const isFormEditable = isManualDraft || isEditingReceipt;
           const isUpiOrBank =
             receiptEditState.paymentMode.toUpperCase().includes('UPI') ||
             receiptEditState.paymentMode.toUpperCase().includes('BANK') ||
@@ -1422,6 +1445,20 @@ export const FeeReceiptsPage: React.FC = () => {
             <div className="flex flex-col gap-4">
               {/* RECEIPT LIVE EDITOR (PERMANENTLY VISIBLE) */}
               <div className="bg-slate-50/60 border border-slate-200 rounded-xl overflow-hidden shadow-xs p-3 sm:p-4 text-xs">
+                {isReceiptSaved && canEditSavedReceipt && !isEditingReceipt && (
+                  <div className="flex justify-end mb-2.5">
+                    <button
+                      type="button"
+                      onClick={handleStartEditReceipt}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] text-[11px] font-bold text-primary bg-white border border-primary/30 hover:bg-primary-50 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                      title="Edit receipt details"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                       {/* Red Field: Guest Name */}
                       <div>
@@ -1431,10 +1468,17 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.guestName}
+                          readOnly={!isFormEditable}
+                          aria-readonly={!isFormEditable}
                           onChange={(e) =>
+                            isFormEditable &&
                             setReceiptEditState((prev) => ({ ...prev, guestName: e.target.value }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-bold text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
+                          }`}
                           placeholder="e.g. MOHAMMED SHIBIL"
                         />
                       </div>
@@ -1447,10 +1491,17 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.roomNo}
+                          readOnly={!isFormEditable}
+                          aria-readonly={!isFormEditable}
                           onChange={(e) =>
+                            isFormEditable &&
                             setReceiptEditState((prev) => ({ ...prev, roomNo: e.target.value }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-bold text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
+                          }`}
                           placeholder="e.g. 101 or 101 - BED A"
                         />
                       </div>
@@ -1463,10 +1514,17 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.description}
+                          readOnly={!isFormEditable}
+                          aria-readonly={!isFormEditable}
                           onChange={(e) =>
+                            isFormEditable &&
                             setReceiptEditState((prev) => ({ ...prev, description: e.target.value }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-bold text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
+                          }`}
                           placeholder="e.g. December Month Rent"
                         />
                       </div>
@@ -1480,15 +1538,22 @@ export const FeeReceiptsPage: React.FC = () => {
                           type="text"
                           inputMode="decimal"
                           value={receiptEditState.amount}
+                          readOnly={!isFormEditable}
+                          aria-readonly={!isFormEditable}
                           onChange={(e) =>
+                            isFormEditable &&
                             setReceiptEditState((prev) => ({ ...prev, amount: e.target.value }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-bold text-slate-800"
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-bold text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
+                          }`}
                           placeholder="e.g. 5,500"
                         />
                       </div>
 
-                      {/* Receipt No (Auto-generated, Read-Only) */}
+                      {/* Receipt No (Permanently Read-Only) */}
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                           Receipt No
@@ -1497,11 +1562,13 @@ export const FeeReceiptsPage: React.FC = () => {
                           type="text"
                           value={receiptEditState.receiptNo}
                           readOnly
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-slate-100 border border-slate-300 rounded-lg font-semibold text-slate-600 cursor-not-allowed focus:outline-none"
+                          aria-readonly="true"
+                          tabIndex={-1}
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-slate-100 border border-slate-300 rounded-lg font-semibold text-slate-900 opacity-100 cursor-not-allowed focus:outline-none"
                         />
                       </div>
 
-                      {/* Receipt Date */}
+                      {/* Receipt Date (Permanently Read-Only, IST) */}
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                           Receipt Date
@@ -1509,10 +1576,10 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.receiptDate}
-                          onChange={(e) =>
-                            setReceiptEditState((prev) => ({ ...prev, receiptDate: e.target.value }))
-                          }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          readOnly
+                          aria-readonly="true"
+                          tabIndex={-1}
+                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-slate-100 border border-slate-300 rounded-lg font-semibold text-slate-900 opacity-100 cursor-not-allowed focus:outline-none"
                           placeholder="DD/MM/YYYY"
                         />
                       </div>
@@ -1525,10 +1592,20 @@ export const FeeReceiptsPage: React.FC = () => {
                         <input
                           type="text"
                           value={receiptEditState.transactionDate}
+                          readOnly={!isFormEditable}
+                          aria-readonly={!isFormEditable}
                           onChange={(e) =>
-                            setReceiptEditState((prev) => ({ ...prev, transactionDate: e.target.value }))
+                            isFormEditable &&
+                            setReceiptEditState((prev) => ({
+                              ...prev,
+                              transactionDate: e.target.value,
+                            }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-medium text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
+                          }`}
                           placeholder="DD/MM/YYYY"
                         />
                       </div>
@@ -1540,37 +1617,64 @@ export const FeeReceiptsPage: React.FC = () => {
                         </label>
                         <select
                           value={receiptEditState.paymentMode}
+                          disabled={!isFormEditable}
+                          aria-disabled={!isFormEditable}
                           onChange={(e) =>
+                            isFormEditable &&
                             setReceiptEditState((prev) => ({ ...prev, paymentMode: e.target.value }))
                           }
-                          className="w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 font-medium text-slate-800"
+                          style={
+                            !isFormEditable
+                              ? { WebkitTextFillColor: '#0f172a', opacity: 1 }
+                              : undefined
+                          }
+                          className={`w-full px-3 py-2 sm:px-2.5 sm:py-1.5 text-base sm:text-xs min-h-[42px] sm:min-h-0 rounded-lg font-medium text-slate-900 opacity-100 ${
+                            isFormEditable
+                              ? 'bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/20'
+                              : 'bg-slate-100 border border-slate-300 cursor-not-allowed appearance-none focus:outline-none'
+                          }`}
                         >
                           <option value="UPI">UPI / BANK</option>
                           <option value="Cash">CASH</option>
                         </select>
                       </div>
 
-                      {/* Action Buttons */}
-                      <div className="sm:col-span-2 md:col-span-1 flex items-end gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleSaveReceiptEdits}
-                          disabled={isSavingReceipt}
-                          className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          <span>{isSavingReceipt ? 'Saving...' : 'Save Changes'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleResetReceiptEdits}
-                          className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                          title={isManualDraft ? 'Clear fields' : 'Reset to database values'}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Reset</span>
-                        </button>
-                      </div>
+                      {/* Action Buttons (Visible only while creating manual receipt or editing saved receipt) */}
+                      {isFormEditable && (
+                        <div className="sm:col-span-2 md:col-span-1 flex items-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={handleSaveReceiptEdits}
+                            disabled={isSavingReceipt}
+                            className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-primary hover:bg-primary-600 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-xs"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{isSavingReceipt ? 'Saving...' : 'Save Changes'}</span>
+                          </button>
+                          {isEditingReceipt ? (
+                            <button
+                              type="button"
+                              onClick={handleCancelReceiptEdit}
+                              disabled={isSavingReceipt}
+                              className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-60 rounded-lg flex items-center justify-center gap-1 transition-colors"
+                              title="Cancel editing and restore saved values"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Cancel</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleResetReceiptEdits}
+                              className="min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg flex items-center justify-center gap-1 transition-colors"
+                              title="Clear fields"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Reset</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                 </div>
               </div>
 
