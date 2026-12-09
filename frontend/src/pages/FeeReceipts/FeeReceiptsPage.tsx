@@ -1421,7 +1421,7 @@ export const FeeReceiptsPage: React.FC = () => {
                       {/* Red Field: Guest Name */}
                       <div>
                         <label className="block text-[11px] font-bold text-rose-600 uppercase mb-1">
-                          Resident Name (Red Field)
+                          NAME OF THE GUEST
                         </label>
                         <input
                           type="text"
@@ -1437,14 +1437,13 @@ export const FeeReceiptsPage: React.FC = () => {
                               ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
                               : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
                           }`}
-                          placeholder="e.g. MOHAMMED SHIBIL"
                         />
                       </div>
 
                       {/* Red Field: Room No */}
                       <div>
                         <label className="block text-[11px] font-bold text-rose-600 uppercase mb-1">
-                          Room / Bed No (Red Field)
+                          ROOM NO
                         </label>
                         <input
                           type="text"
@@ -1460,14 +1459,13 @@ export const FeeReceiptsPage: React.FC = () => {
                               ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
                               : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
                           }`}
-                          placeholder="e.g. 101 or 101 - BED A"
                         />
                       </div>
 
                       {/* Red Field: Description */}
                       <div>
                         <label className="block text-[11px] font-bold text-rose-600 uppercase mb-1">
-                          Description (Red Field)
+                          DESCRIPTION
                         </label>
                         <input
                           type="text"
@@ -1483,14 +1481,13 @@ export const FeeReceiptsPage: React.FC = () => {
                               ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
                               : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
                           }`}
-                          placeholder="e.g. December Month Rent"
                         />
                       </div>
 
                       {/* Red Field: Amount */}
                       <div>
                         <label className="block text-[11px] font-bold text-rose-600 uppercase mb-1">
-                          Amount Collected (₹) (Red Field)
+                          AMOUNT
                         </label>
                         <input
                           type="text"
@@ -1507,7 +1504,6 @@ export const FeeReceiptsPage: React.FC = () => {
                               ? 'bg-white border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20'
                               : 'bg-slate-100 border border-slate-300 cursor-default focus:outline-none'
                           }`}
-                          placeholder="e.g. 5,500"
                         />
                       </div>
 
