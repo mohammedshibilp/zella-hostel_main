@@ -30,7 +30,7 @@ export const Modal: React.FC<ModalProps> = ({
       window.addEventListener('keydown', handleKeyDown);
 
       return () => {
-        document.body.style.overflow = originalOverflow || 'unset';
+        document.body.style.overflow = originalOverflow || '';
         window.removeEventListener('keydown', handleKeyDown);
       };
     }
