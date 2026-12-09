@@ -2,6 +2,7 @@ from typing import Generator, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.core.config import settings
@@ -23,14 +24,17 @@ def get_current_user(
     )
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        email: Optional[str] = payload.get("sub")
-        if email is None:
+        subject: Optional[str] = payload.get("sub")
+        if subject is None:
             raise credentials_exception
-        token_data = TokenData(sub=email, role=payload.get("role"))
+        token_data = TokenData(sub=subject, role=payload.get("role"))
     except JWTError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.email == token_data.sub).first()
+    sub_clean = token_data.sub.strip().lower()
+    user = db.query(User).filter(
+        (func.lower(User.username) == sub_clean) | (func.lower(User.email) == sub_clean)
+    ).first()
     if user is None:
         raise credentials_exception
     if not user.is_active:

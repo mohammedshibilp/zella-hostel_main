@@ -14,7 +14,7 @@ def test_notification_lifecycle_with_admin():
     # Login as admin
     login_res = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD},
+        json={"username": settings.ADMIN_EMAIL.split("@")[0], "password": settings.ADMIN_PASSWORD},
     )
     assert login_res.status_code == 200
     token = login_res.json()["access_token"]

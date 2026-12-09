@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { Lock, Mail, Eye, EyeOff } from 'lucide-react';
+import { Lock, User, Eye, EyeOff } from 'lucide-react';
 import zellaLogo from '../../assets/zella_logo.png';
 
 export const LoginPage: React.FC = () => {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,28 +20,21 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanUsername = username.trim().toLowerCase();
     const cleanPassword = password.trim();
 
-    if (!cleanEmail || !cleanPassword) {
-      setError('Please enter both email and password.');
-      return;
-    }
-
-    // Basic email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(cleanEmail)) {
-      setError('Please enter a valid email address.');
+    if (!cleanUsername || !cleanPassword) {
+      setError('Please enter both username and password.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      await login(cleanEmail, cleanPassword);
+      await login(cleanUsername, cleanPassword);
       navigate('/fee-receipts');
     } catch (err: any) {
       console.error('Login submission failed:', err);
-      let msg = 'Invalid email or password. Please try again.';
+      let msg = 'Invalid username or password. Please try again.';
       if (err.response?.data?.detail) {
         if (typeof err.response.data.detail === 'string') {
           msg = err.response.data.detail;
@@ -133,27 +126,31 @@ export const LoginPage: React.FC = () => {
 
           {/* Form */}
           <form onSubmit={handleSubmit} noValidate className="flex flex-col">
-            {/* Email Address Field */}
+            {/* Username Field */}
             <div className="mb-4">
               <label
-                htmlFor="email"
+                htmlFor="username"
                 className="block text-[13px] sm:text-[14px] font-semibold text-[#172B55] mb-1.5 sm:mb-2"
               >
-                Email Address
+                Username
               </label>
               <div className="relative flex items-center">
-                <Mail
+                <User
                   className="w-[18px] h-[18px] text-[#94A3B8] absolute left-3.5 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email address"
+                  id="username"
+                  name="username"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username"
                   className="w-full h-[50px] pl-11 pr-4 bg-white border border-[#DCE3EE] rounded-[10px] text-[16px] lg:text-sm text-[#172B55] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#48258B] focus:ring-3 focus:ring-[#48258B]/10 transition-all"
-                  autoComplete="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   required
                 />
               </div>

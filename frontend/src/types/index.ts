@@ -2,7 +2,8 @@ export type UserRole = 'ADMIN' | 'STAFF';
 
 export interface User {
   id: number;
-  email: string;
+  username: string;
+  email?: string | null;
   full_name: string;
   role: UserRole;
   is_active: boolean;

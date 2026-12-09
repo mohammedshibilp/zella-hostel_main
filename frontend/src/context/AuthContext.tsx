@@ -4,7 +4,7 @@ import { authService } from '../services/authService';
 import { clearReceiptPdfCache } from '../utils/receiptPdfService';
 
 interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   isAdmin: boolean;
   isStaff: boolean;
@@ -75,7 +75,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const fallbackUser: User = {
         id: savedRole === 'STAFF' ? 2 : 1,
-        email: savedRole === 'STAFF' ? 'staff@zellahostel.com' : 'admin@zellahostel.com',
+        username: savedRole === 'STAFF' ? 'staff' : 'admin',
+        email: null,
         full_name: savedRole === 'STAFF' ? 'Zella Staff' : 'Hostel Administrator',
         role: savedRole,
         is_active: true,
@@ -108,10 +109,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [token]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (username: string, password: string) => {
     setIsLoading(true);
     try {
-      const data = await authService.login(email.trim().toLowerCase(), password.trim());
+      const cleanUsername = username.trim().toLowerCase();
+      const data = await authService.login(cleanUsername, password.trim());
       localStorage.setItem('hostel_token', data.access_token);
       localStorage.setItem('hostel_role', data.role);
       sessionStorage.removeItem('hostel_dev_unlocked');
@@ -121,7 +123,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const immediateUser: User = {
         id: data.role === 'ADMIN' ? 1 : 2,
-        email: data.email,
+        username: data.username || cleanUsername,
+        email: data.email || null,
         full_name: data.user_name || (data.role === 'ADMIN' ? 'Hostel Administrator' : 'Staff User'),
         role: data.role as UserRole,
         is_active: true,

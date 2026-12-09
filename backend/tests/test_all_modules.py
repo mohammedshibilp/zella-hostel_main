@@ -11,7 +11,7 @@ client = TestClient(app)
 def admin_headers():
     response = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD},
+        json={"username": settings.ADMIN_EMAIL.split("@")[0], "password": settings.ADMIN_PASSWORD},
     )
     assert response.status_code == 200
     token = response.json()["access_token"]
@@ -22,7 +22,7 @@ def admin_headers():
 def staff_headers():
     response = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.STAFF_EMAIL, "password": settings.STAFF_PASSWORD},
+        json={"username": settings.STAFF_EMAIL.split("@")[0], "password": settings.STAFF_PASSWORD},
     )
     assert response.status_code == 200
     token = response.json()["access_token"]

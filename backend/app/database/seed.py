@@ -18,9 +18,13 @@ def seed_database():
     db = SessionLocal()
     try:
         # 1. Seed Users (Admin & Staff)
-        admin_user = db.query(User).filter(User.email == settings.ADMIN_EMAIL).first()
+        default_admin_username = (settings.ADMIN_EMAIL.split("@")[0] or "admin").strip().lower()
+        admin_user = db.query(User).filter(
+            (User.username == default_admin_username) | (User.email == settings.ADMIN_EMAIL)
+        ).first()
         if not admin_user:
             admin_user = User(
+                username=default_admin_username,
                 email=settings.ADMIN_EMAIL,
                 full_name="Hostel Administrator",
                 hashed_password=get_password_hash(settings.ADMIN_PASSWORD),
@@ -28,11 +32,15 @@ def seed_database():
                 is_active=True,
             )
             db.add(admin_user)
-            logger.info(f"Created default Admin user: {settings.ADMIN_EMAIL}")
+            logger.info(f"Created default Admin user: {default_admin_username}")
 
-        staff_user = db.query(User).filter(User.email == settings.STAFF_EMAIL).first()
+        default_staff_username = (settings.STAFF_EMAIL.split("@")[0] or "staff").strip().lower()
+        staff_user = db.query(User).filter(
+            (User.username == default_staff_username) | (User.email == settings.STAFF_EMAIL)
+        ).first()
         if not staff_user:
             staff_user = User(
+                username=default_staff_username,
                 email=settings.STAFF_EMAIL,
                 full_name="Front Desk Staff",
                 hashed_password=get_password_hash(settings.STAFF_PASSWORD),
@@ -40,7 +48,7 @@ def seed_database():
                 is_active=True,
             )
             db.add(staff_user)
-            logger.info(f"Created default Staff user: {settings.STAFF_EMAIL}")
+            logger.info(f"Created default Staff user: {default_staff_username}")
 
         # 2. Seed Default Packages
         default_packages = [

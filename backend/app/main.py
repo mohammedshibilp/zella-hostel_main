@@ -96,6 +96,11 @@ async def lifespan(app: FastAPI):
     # Auto-create tables on startup if not present
     Base.metadata.create_all(bind=engine)
     try:
+        from app.utils.user_migration import ensure_user_columns
+        ensure_user_columns(engine)
+    except Exception:
+        pass
+    try:
         ensure_fee_receipt_columns()
     except Exception:
         pass

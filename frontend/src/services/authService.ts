@@ -2,8 +2,8 @@ import api from './api';
 import { User } from '../types';
 
 export const authService = {
-  async login(email: string, password: string) {
-    const response = await api.post('/auth/login', { email, password });
+  async login(username: string, password: string) {
+    const response = await api.post('/auth/login', { username, password });
     return response.data;
   },
 
@@ -24,6 +24,11 @@ export const authService = {
 
   async createUser(userData: any): Promise<User> {
     const response = await api.post('/auth/users', userData);
+    return response.data;
+  },
+
+  async updateUser(id: number, userData: any): Promise<User> {
+    const response = await api.put(`/auth/users/${id}`, userData);
     return response.data;
   },
 

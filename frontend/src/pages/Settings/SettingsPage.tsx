@@ -6,12 +6,13 @@ import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   Plus,
   Tag,
   Shield,
   Trash2,
-  X,
+  Pencil,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -22,6 +23,7 @@ export const SettingsPage: React.FC = () => {
   // Modals
   const [isPackageModalOpen, setIsPackageModalOpen] = useState<boolean>(false);
   const [isUserModalOpen, setIsUserModalOpen] = useState<boolean>(false);
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
 
   // Forms
   const [pkgForm, setPkgForm] = useState({
@@ -34,12 +36,15 @@ export const SettingsPage: React.FC = () => {
 
   const [userForm, setUserForm] = useState({
     full_name: '',
+    username: '',
     email: '',
     password: '',
     role: 'STAFF',
+    is_active: true,
   });
 
   const { success, error: toastError } = useToast();
+  const { isAdmin } = useAuth();
 
   const loadData = async () => {
     try {
@@ -92,21 +97,79 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const handleCreateUser = async (e: React.FormEvent) => {
+  const handleOpenCreateUser = () => {
+    setEditingUserId(null);
+    setUserForm({
+      full_name: '',
+      username: '',
+      email: '',
+      password: '',
+      role: 'STAFF',
+      is_active: true,
+    });
+    setIsUserModalOpen(true);
+  };
+
+  const handleOpenEditUser = (usr: User) => {
+    setEditingUserId(usr.id);
+    setUserForm({
+      full_name: usr.full_name,
+      username: usr.username || '',
+      email: usr.email || '',
+      password: '',
+      role: usr.role,
+      is_active: usr.is_active,
+    });
+    setIsUserModalOpen(true);
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = userForm.username.trim().toLowerCase();
+    const cleanEmail = userForm.email.trim().toLowerCase();
+    const cleanFullName = userForm.full_name.trim();
+
+    if (!/^[a-z0-9._-]{3,64}$/.test(cleanUsername)) {
+      toastError('Username must be 3-64 characters (letters, numbers, ., _, or -).');
+      return;
+    }
+    const duplicateUser = users.find(
+      (u) => u.id !== editingUserId && (u.username || '').trim().toLowerCase() === cleanUsername
+    );
+    if (duplicateUser) {
+      toastError('Username already exists. Please choose a different username.');
+      return;
+    }
+
     try {
-      await authService.createUser({
-        full_name: userForm.full_name,
-        email: userForm.email,
-        password: userForm.password,
-        role: userForm.role,
-        is_active: true,
-      });
-      success(`User ${userForm.full_name} created successfully!`);
+      if (editingUserId !== null) {
+        const updatePayload: any = {
+          full_name: cleanFullName,
+          username: cleanUsername,
+          email: cleanEmail || null,
+          role: userForm.role,
+          is_active: userForm.is_active,
+        };
+        if (userForm.password.trim()) {
+          updatePayload.password = userForm.password.trim();
+        }
+        await authService.updateUser(editingUserId, updatePayload);
+        success(`User ${cleanUsername} updated successfully!`);
+      } else {
+        await authService.createUser({
+          full_name: cleanFullName,
+          username: cleanUsername,
+          email: cleanEmail || null,
+          password: userForm.password,
+          role: userForm.role,
+          is_active: userForm.is_active,
+        });
+        success(`User ${cleanUsername} created successfully!`);
+      }
       setIsUserModalOpen(false);
       loadData();
     } catch (err: any) {
-      toastError(err.response?.data?.detail || 'Failed to create user');
+      toastError(err.response?.data?.detail || (editingUserId !== null ? 'Failed to update user' : 'Failed to create user'));
     }
   };
 
@@ -194,15 +257,7 @@ export const SettingsPage: React.FC = () => {
             </h2>
           </div>
           <button
-            onClick={() => {
-              setUserForm({
-                full_name: '',
-                email: '',
-                password: '',
-                role: 'STAFF',
-              });
-              setIsUserModalOpen(true);
-            }}
+            onClick={handleOpenCreateUser}
             className="px-4 py-2 rounded-xl bg-[#3F2576] hover:bg-[#321E5C] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -217,8 +272,10 @@ export const SettingsPage: React.FC = () => {
               <thead className="bg-slate-50/60 text-slate-400 font-semibold uppercase tracking-wider border-b border-slate-100">
                 <tr>
                   <th className="py-3 px-6">USER NAME</th>
+                  <th className="py-3 px-6">USERNAME</th>
                   <th className="py-3 px-6">EMAIL</th>
                   <th className="py-3 px-6">ROLE</th>
+                  {isAdmin && <th className="py-3 px-6 text-right">ACTIONS</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -227,8 +284,11 @@ export const SettingsPage: React.FC = () => {
                     <td className="py-4 px-6 font-bold text-slate-900 text-sm">
                       {usr.full_name}
                     </td>
+                    <td className="py-4 px-6 font-semibold text-[#3F2576] text-xs">
+                      {usr.username}
+                    </td>
                     <td className="py-4 px-6 text-slate-500 text-xs font-medium">
-                      {usr.email}
+                      {usr.email || '—'}
                     </td>
                     <td className="py-4 px-6">
                       <span
@@ -241,6 +301,19 @@ export const SettingsPage: React.FC = () => {
                         {usr.role}
                       </span>
                     </td>
+                    {isAdmin && (
+                      <td className="py-4 px-6 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditUser(usr)}
+                          className="p-1.5 text-slate-500 hover:text-[#3F2576] rounded-lg hover:bg-purple-50 transition-colors cursor-pointer inline-flex items-center gap-1 text-xs font-semibold"
+                          title={`Edit ${usr.username}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -313,14 +386,14 @@ export const SettingsPage: React.FC = () => {
         </form>
       </Modal>
 
-      {/* CREATE STAFF ACCOUNT MODAL */}
+      {/* CREATE / EDIT STAFF ACCOUNT MODAL */}
       <Modal
         isOpen={isUserModalOpen}
         onClose={() => setIsUserModalOpen(false)}
-        title="Create Staff Account"
+        title={editingUserId !== null ? 'Edit User Account' : 'Create Staff Account'}
         maxWidth="md"
       >
-        <form onSubmit={handleCreateUser} className="flex flex-col gap-4 text-xs">
+        <form onSubmit={handleSaveUser} className="flex flex-col gap-4 text-xs">
           <Input
             label="Full Name"
             placeholder="e.g. Anjali Nair"
@@ -330,21 +403,33 @@ export const SettingsPage: React.FC = () => {
           />
 
           <Input
-            label="Email Address"
-            type="email"
-            placeholder="staff@zellahostel.com"
-            value={userForm.email}
-            onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+            label="Username"
+            type="text"
+            placeholder="e.g. anjali"
+            value={userForm.username}
+            onChange={(e) => setUserForm({ ...userForm, username: e.target.value })}
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             required
           />
 
           <Input
-            label="Temporary Password"
+            label="Email Address (Optional)"
+            type="email"
+            placeholder="Optional contact email"
+            value={userForm.email}
+            onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+          />
+
+          <Input
+            label={editingUserId !== null ? 'New Password (Optional)' : 'Temporary Password'}
             type="password"
-            placeholder="Minimum 6 characters"
+            placeholder={editingUserId !== null ? 'Leave blank to keep current password' : 'Minimum 6 characters'}
             value={userForm.password}
             onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-            required
+            required={editingUserId === null}
           />
 
           <div className="flex flex-col gap-1.5">
@@ -352,7 +437,7 @@ export const SettingsPage: React.FC = () => {
             <select
               value={userForm.role}
               onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3F2576]"
+              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base sm:text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3F2576]"
             >
               <option value="STAFF">Staff (Daily Operations)</option>
               <option value="ADMIN">Administrator (Full Access)</option>
@@ -364,7 +449,7 @@ export const SettingsPage: React.FC = () => {
               Cancel
             </Button>
             <Button variant="primary" type="submit">
-              Create Account
+              {editingUserId !== null ? 'Save Changes' : 'Create Account'}
             </Button>
           </div>
         </form>

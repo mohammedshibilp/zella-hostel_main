@@ -16,7 +16,7 @@ def test_health_endpoint():
 def test_admin_login_success():
     response = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD}
+        json={"username": settings.ADMIN_EMAIL.split("@")[0], "password": settings.ADMIN_PASSWORD}
     )
     assert response.status_code == 200
     data = response.json()
@@ -28,7 +28,7 @@ def test_admin_login_success():
 def test_staff_login_success():
     response = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.STAFF_EMAIL, "password": settings.STAFF_PASSWORD}
+        json={"username": settings.STAFF_EMAIL.split("@")[0], "password": settings.STAFF_PASSWORD}
     )
     assert response.status_code == 200
     data = response.json()
@@ -40,7 +40,7 @@ def test_staff_login_success():
 def test_invalid_login_rejection():
     response = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": "wrong@zellahostel.com", "password": "WrongPassword!"}
+        json={"username": "wronguser", "password": "WrongPassword!"}
     )
     assert response.status_code == 401
 
@@ -48,7 +48,7 @@ def test_invalid_login_rejection():
 def test_get_me_with_token():
     login_resp = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD}
+        json={"username": settings.ADMIN_EMAIL.split("@")[0], "password": settings.ADMIN_PASSWORD}
     )
     token = login_resp.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -56,6 +56,7 @@ def test_get_me_with_token():
     me_resp = client.get(f"{settings.API_V1_STR}/auth/me", headers=headers)
     assert me_resp.status_code == 200
     user_data = me_resp.json()
+    assert user_data["username"] == settings.ADMIN_EMAIL.split("@")[0]
     assert user_data["email"] == settings.ADMIN_EMAIL
     assert user_data["role"] == "ADMIN"
 
@@ -63,7 +64,7 @@ def test_get_me_with_token():
 def test_verify_23_rooms():
     login_resp = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD}
+        json={"username": settings.ADMIN_EMAIL.split("@")[0], "password": settings.ADMIN_PASSWORD}
     )
     token = login_resp.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -85,7 +86,7 @@ def test_verify_23_rooms():
 def test_dashboard_metrics():
     login_resp = client.post(
         f"{settings.API_V1_STR}/auth/login",
-        json={"email": settings.STAFF_EMAIL, "password": settings.STAFF_PASSWORD}
+        json={"username": settings.STAFF_EMAIL.split("@")[0], "password": settings.STAFF_PASSWORD}
     )
     token = login_resp.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
