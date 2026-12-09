@@ -258,7 +258,7 @@ export const AttendancePage: React.FC = () => {
         </Card>
       ) : (
         <Card padding="none" className="overflow-hidden border border-slate-200">
-          <div className="overflow-x-auto touch-scroll">
+          <div className="overflow-x-auto touch-scroll-x">
             <table className="w-full min-w-[620px] sm:min-w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 text-xs font-semibold uppercase tracking-wider">

@@ -298,6 +298,12 @@
   overscroll-behavior: contain;
 }
 
+.touch-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+}
+
 /* Print Styles for Official Fee Receipt & A4 Documents */
 @media print {
   @page {

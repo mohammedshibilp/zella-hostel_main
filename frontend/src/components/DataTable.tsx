@@ -27,7 +27,7 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   return (
     <Card padding="none" className="overflow-hidden border border-slate-200">
-      <div className="overflow-x-auto touch-scroll">
+      <div className="overflow-x-auto touch-scroll-x">
         <table className="w-full min-w-[560px] sm:min-w-full text-left border-collapse text-sm">
           <thead>
             <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">

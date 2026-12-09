@@ -392,7 +392,7 @@ export const RoomsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           {/* Dynamic Floor tabs */}
           {dynamicFloors.length > 0 && (
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto touch-scroll max-w-full">
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto touch-scroll-x max-w-full">
               <button
                 type="button"
                 onClick={() => setSelectedFloor(null)}
