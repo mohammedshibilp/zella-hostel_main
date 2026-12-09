@@ -139,25 +139,21 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  html {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    overflow-x: hidden;
-    overflow-x: clip;
-    -webkit-font-smoothing: antialiased;
-    text-size-adjust: 100%;
-    -webkit-text-size-adjust: 100%;
-  }
-
+  html,
   body {
     margin: 0;
     padding: 0;
     width: 100%;
-    min-height: 100%;
+    max-width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
     background-color: #F8F9FB;
     color: #1E1B4B;
     font-family: 'Montserrat', sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
   }
 
   /* Prevent Safari from auto-zooming inputs on mobile (requires font-size >= 16px) */

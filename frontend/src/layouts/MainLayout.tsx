@@ -87,7 +87,7 @@ export const MainLayout: React.FC = () => {
       const originalOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
-        document.body.style.overflow = originalOverflow || '';
+        document.body.style.overflow = originalOverflow || 'unset';
       };
     }
   }, [isMobileOpen]);
@@ -203,10 +203,10 @@ export const MainLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-dvh-fallback lg:h-dvh-fallback lg:overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-slate-800 font-inter antialiased">
+    <div className="min-h-dvh-fallback bg-[#F8F9FA] text-slate-800 font-inter antialiased">
       {/* DESKTOP SIDEBAR - EXACT MODEL SPECIFICATION */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-100 bg-white transition-[width] duration-300 h-full z-30 select-none ${
+        className={`hidden lg:flex flex-col border-r border-slate-100 bg-white transition-[width] duration-300 fixed top-0 left-0 bottom-0 h-dvh-fallback z-30 select-none ${
           isCollapsed ? 'w-20' : 'w-60'
         }`}
       >
@@ -235,7 +235,7 @@ export const MainLayout: React.FC = () => {
         </div>
 
         {/* Scrollable Nav Items */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-1 scrollbar-none">
+        <div className="flex-1 overflow-y-auto px-3.5 py-1 scrollbar-none">
           {renderNavList(false)}
         </div>
 
@@ -266,7 +266,7 @@ export const MainLayout: React.FC = () => {
       <aside
         aria-label="Mobile Navigation"
         className={`lg:hidden fixed top-0 left-0 w-72 max-w-[85vw] h-dvh-fallback bg-white z-50 shadow-2xl flex flex-col overflow-hidden transition-transform duration-300 ${
-          isMobileOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="pt-safe-drawer pb-5 px-6 flex items-center justify-between border-b border-slate-100 shrink-0 bg-white">
@@ -302,9 +302,13 @@ export const MainLayout: React.FC = () => {
       </aside>
 
       {/* MAIN CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:h-full">
+      <div
+        className={`flex-1 flex flex-col min-w-0 min-h-dvh-fallback transition-[padding] duration-300 ${
+          isCollapsed ? 'lg:pl-20' : 'lg:pl-60'
+        }`}
+      >
         {/* Top Navbar Header */}
-        <header className="h-16 bg-white border-b border-slate-100 px-6 sm:px-8 flex items-center justify-between shrink-0 sticky top-0 lg:static z-20">
+        <header className="h-16 bg-white border-b border-slate-100 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-3.5">
             <button
               onClick={() => {
@@ -338,12 +342,10 @@ export const MainLayout: React.FC = () => {
           )}
         </header>
 
-        {/* Scrollable Main Content Viewport */}
-        <div className="flex-1 min-h-0 min-w-0 lg:overflow-y-auto touch-scroll">
-          <main className="p-5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-safe">
-            <Outlet />
-          </main>
-        </div>
+        {/* Page Content Viewport */}
+        <main className="flex-1 p-5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in pb-safe">
+          <Outlet />
+        </main>
       </div>
 
       {/* DEVELOPER PASSWORD MODAL */}
