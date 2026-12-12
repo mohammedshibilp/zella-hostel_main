@@ -50,7 +50,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] overflow-y-auto bg-navy-900/60 backdrop-blur-sm animate-fade-in p-2.5 sm:p-6 flex justify-center items-center touch-scroll"
+      className="fixed inset-0 z-[9999] overflow-y-auto bg-navy-900/65 animate-fade-in p-2.5 sm:p-6 flex justify-center items-center touch-scroll"
       onClick={onClose}
       aria-modal="true"
       role="dialog"

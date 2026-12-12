@@ -17,7 +17,7 @@ interface DataTableProps<T> {
   onRowClick?: (item: T) => void;
 }
 
-export function DataTable<T>({
+function DataTableInner<T>({
   columns,
   data,
   keyExtractor,
@@ -91,3 +91,5 @@ export function DataTable<T>({
     </Card>
   );
 }
+
+export const DataTable = React.memo(DataTableInner) as typeof DataTableInner;

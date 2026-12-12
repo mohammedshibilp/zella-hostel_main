@@ -214,21 +214,19 @@
   }
 }
 
-/* Restrained animations */
+/* Lightweight GPU opacity transition without persistent transform containing block */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.16s ease-out;
 }
 
 /* Custom cards */
@@ -237,7 +235,7 @@
   border-radius: 20px;
   border: 1px solid #E2E8F0;
   box-shadow: 0 4px 20px rgba(30, 27, 75, 0.04);
-  transition: all 0.2s ease-in-out;
+  transition: box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out;
 }
 
 .edtech-card-interactive:hover {
@@ -354,5 +352,20 @@
     break-inside: avoid !important;
     break-after: avoid !important;
     overflow: hidden !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

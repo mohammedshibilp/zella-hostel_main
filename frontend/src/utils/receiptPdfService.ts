@@ -1,7 +1,8 @@
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
-import { toCanvas } from 'html-to-image';
 import zellaReceiptLogo from '../assets/zella_receipt_logo.png';
+
+const loadToCanvas = () => import('html-to-image').then((m) => m.toCanvas);
+const loadJsPdf = () => import('jspdf').then((m) => m.default);
+const loadHtml2Canvas = () => import('html2canvas').then((m) => m.default);
 
 export interface ReceiptPdfMetrics {
   totalMs: number;
@@ -171,13 +172,32 @@ const warmDocumentFontsOnce = async (): Promise<void> => {
 };
 
 /**
- * Preloads the receipt logo and Montserrat font CSS in the background so first PDF
- * export has zero network or Base64 font encoding overhead.
+ * Preloads the receipt logo, Montserrat font CSS, and PDF modules in the background.
+ * When eager=false (initial page mount), defers heavy font Base64 encoding and PDF chunk
+ * prefetching until browser idle so first paint and table hydration stay fast.
  */
-export const preloadReceiptAssets = (): void => {
-  void loadEmbeddedLogoDataUrl().then((src) => loadDecodedLogoImage(src));
-  void loadReceiptFontEmbedCSS();
-  void warmDocumentFontsOnce();
+export const preloadReceiptAssets = (eager: boolean = false): void => {
+  const runPreload = () => {
+    void loadEmbeddedLogoDataUrl().then((src) => loadDecodedLogoImage(src));
+    if (eager) {
+      void loadReceiptFontEmbedCSS();
+      void warmDocumentFontsOnce();
+      void loadToCanvas();
+      void loadJsPdf();
+    }
+  };
+
+  if (eager) {
+    runPreload();
+    return;
+  }
+
+  if (typeof window === 'undefined') return;
+  if ('requestIdleCallback' in window) {
+    (window as any).requestIdleCallback(runPreload, { timeout: 1500 });
+  } else {
+    setTimeout(runPreload, 800);
+  }
 };
 
 /**
@@ -348,12 +368,14 @@ export const getOrGenerateReceiptPdf = async ({
   const task = (async (): Promise<GeneratedReceiptPdf> => {
     const tTotalStart = performance.now();
 
-    // 1. Preloaded fonts & Base64 logo (cached in memory after first call)
+    // 1. Preloaded fonts, Base64 logo, and lazy PDF engines (cached in memory after first call)
     const tAssetsStart = performance.now();
-    const [logoDataUrl, fontEmbedCSS] = await Promise.all([
+    const [logoDataUrl, fontEmbedCSS, , toCanvasFn, JsPDFCtor] = await Promise.all([
       loadEmbeddedLogoDataUrl(),
       loadReceiptFontEmbedCSS(),
       warmDocumentFontsOnce(),
+      loadToCanvas(),
+      loadJsPdf(),
     ]);
     const logoImgPromise = loadDecodedLogoImage(logoDataUrl);
 
@@ -388,7 +410,7 @@ export const getOrGenerateReceiptPdf = async ({
     const tCaptureStart = performance.now();
     let canvas: HTMLCanvasElement;
     try {
-      canvas = await toCanvas(printElement, {
+      canvas = await toCanvasFn(printElement, {
         quality: 1.0,
         pixelRatio: 3,
         backgroundColor: '#ffffff',
@@ -398,7 +420,8 @@ export const getOrGenerateReceiptPdf = async ({
       });
     } catch (err) {
       console.warn('toCanvas fallback to html2canvas:', err);
-      canvas = await html2canvas(printElement, {
+      const html2canvasFn = await loadHtml2Canvas();
+      canvas = await html2canvasFn(printElement, {
         scale: 3,
         useCORS: true,
         logging: false,
@@ -423,7 +446,7 @@ export const getOrGenerateReceiptPdf = async ({
 
     try {
       const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.96);
-      const pdf = new jsPDF({
+      const pdf = new JsPDFCtor({
         orientation: 'portrait',
         unit: 'pt',
         format: [516.64, 568.11],

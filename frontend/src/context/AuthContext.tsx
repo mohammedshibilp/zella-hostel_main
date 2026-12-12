@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { User, UserRole, AuthState } from '../types';
 import { authService } from '../services/authService';
-import { clearReceiptPdfCache } from '../utils/receiptPdfService';
 
 interface AuthContextType extends AuthState {
   login: (username: string, password: string) => Promise<void>;
@@ -35,19 +34,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const lockDeveloper = () => {
+  const lockDeveloper = useCallback(() => {
     sessionStorage.removeItem('hostel_dev_unlocked');
     setIsDeveloperUnlocked(false);
-  };
+  }, []);
 
-  const unlockDeveloper = async (password: string) => {
+  const unlockDeveloper = useCallback(async (password: string) => {
     await authService.verifyDeveloperPassword(password);
     sessionStorage.setItem('hostel_dev_unlocked', 'true');
     setIsDeveloperUnlocked(true);
-  };
+  }, []);
 
-  const logout = () => {
-    clearReceiptPdfCache();
+  const logout = useCallback(() => {
+    void import('../utils/receiptPdfService')
+      .then((m) => m.clearReceiptPdfCache())
+      .catch(() => {});
     localStorage.removeItem('hostel_token');
     localStorage.removeItem('hostel_role');
     localStorage.removeItem('hostel_user');
@@ -56,9 +57,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(null);
     setRole(null);
     setIsDeveloperUnlocked(false);
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     const currentToken = localStorage.getItem('hostel_token');
     if (currentToken?.startsWith('temp-mock-token-')) {
       const saved = localStorage.getItem('hostel_user');
@@ -99,7 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [logout]);
 
   useEffect(() => {
     if (token) {
@@ -107,9 +108,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [token, refreshUser]);
 
-  const login = async (username: string, password: string) => {
+  const login = useCallback(async (username: string, password: string) => {
     setIsLoading(true);
     try {
       const cleanUsername = username.trim().toLowerCase();
@@ -147,32 +148,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   const isAdmin = role === 'ADMIN';
   const isStaff = role === 'STAFF' || role === 'ADMIN';
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        role,
-        isAuthenticated: !!token && !!user,
-        isLoading,
-        login,
-        logout,
-        isAdmin,
-        isStaff,
-        isDeveloperUnlocked,
-        unlockDeveloper,
-        lockDeveloper,
-        refreshUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const contextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      token,
+      role,
+      isAuthenticated: !!token && !!user,
+      isLoading,
+      login,
+      logout,
+      isAdmin,
+      isStaff,
+      isDeveloperUnlocked,
+      unlockDeveloper,
+      lockDeveloper,
+      refreshUser,
+    }),
+    [
+      user,
+      token,
+      role,
+      isLoading,
+      login,
+      logout,
+      isAdmin,
+      isStaff,
+      isDeveloperUnlocked,
+      unlockDeveloper,
+      lockDeveloper,
+      refreshUser,
+    ]
   );
+
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

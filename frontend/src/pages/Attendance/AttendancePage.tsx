@@ -289,7 +289,7 @@ export const AttendancePage: React.FC = () => {
                               key={st}
                               type="button"
                               onClick={() => handleStatusChange(row.guest_id, st)}
-                              className={`px-2.5 sm:px-3 py-1 sm:py-1 rounded-xl text-xs font-semibold border transition-all ${
+                              className={`px-2.5 sm:px-3 py-1 sm:py-1 rounded-xl text-xs font-semibold border transition-colors ${
                                 isSelected
                                   ? st === 'Present'
                                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { guestService } from '../../services/guestService';
 import { Guest } from '../../types';
 import { PageHeader } from '../../components/PageHeader';
@@ -9,6 +9,8 @@ import { Modal } from '../../components/Modal';
 import { Button } from '../../components/Button';
 import { Search, DoorOpen, Phone, Mail, Shield, Trash2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+
+const guestKeyExtractor = (item: Guest) => item.id;
 
 export const GuestsPage: React.FC = () => {
   const [guests, setGuests] = useState<Guest[]>([]);
@@ -63,78 +65,81 @@ export const GuestsPage: React.FC = () => {
     }
   };
 
-  const columns: Column<Guest>[] = [
-    {
-      header: 'Guest Name',
-      accessor: (item) => (
-        <div>
-          <div className="font-bold text-navy-900">{item.name}</div>
-          <div className="text-xs text-slate-400 font-medium">{item.occupation}</div>
-        </div>
-      ),
-    },
-    {
-      header: 'Contact',
-      accessor: (item) => (
-        <div>
-          <div className="text-xs font-semibold text-navy-900 flex items-center gap-1">
-            <Phone className="w-3 h-3 text-secondary" />
-            <span>{item.contact_no}</span>
+  const columns: Column<Guest>[] = useMemo(
+    () => [
+      {
+        header: 'Guest Name',
+        accessor: (item) => (
+          <div>
+            <div className="font-bold text-navy-900">{item.name}</div>
+            <div className="text-xs text-slate-400 font-medium">{item.occupation}</div>
           </div>
-          {item.email && <div className="text-[11px] text-slate-400">{item.email}</div>}
-        </div>
-      ),
-    },
-    {
-      header: 'Room & Bed',
-      accessor: (item) =>
-        item.room_number ? (
-          <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-            <DoorOpen className="w-3.5 h-3.5 text-secondary" />
-            <span>
-              Room {item.room_number} • Bed {item.bed_number}
-            </span>
-          </div>
-        ) : (
-          <span className="text-xs text-slate-400 italic">Not Assigned</span>
         ),
-    },
-    {
-      header: 'Guardian',
-      accessor: (item) => (
-        <div className="text-xs text-slate-600 font-medium">
-          <div>{item.guardian_name || '—'}</div>
-          {item.guardian_phone && <div className="text-[11px] text-slate-400">{item.guardian_phone}</div>}
-        </div>
-      ),
-    },
-    {
-      header: 'Status',
-      accessor: (item) => <StatusBadge status={item.status} />,
-    },
-    {
-      header: 'Actions',
-      align: 'right',
-      accessor: (item) => (
-        <div className="flex items-center justify-end gap-2">
-          <button
-            onClick={() => setSelectedGuest(item)}
-            className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg transition-colors"
-          >
-            Details
-          </button>
-          <button
-            onClick={() => setGuestToDelete(item)}
-            className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors"
-            title="Delete Guest"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Delete</span>
-          </button>
-        </div>
-      ),
-    },
-  ];
+      },
+      {
+        header: 'Contact',
+        accessor: (item) => (
+          <div>
+            <div className="text-xs font-semibold text-navy-900 flex items-center gap-1">
+              <Phone className="w-3 h-3 text-secondary" />
+              <span>{item.contact_no}</span>
+            </div>
+            {item.email && <div className="text-[11px] text-slate-400">{item.email}</div>}
+          </div>
+        ),
+      },
+      {
+        header: 'Room & Bed',
+        accessor: (item) =>
+          item.room_number ? (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
+              <DoorOpen className="w-3.5 h-3.5 text-secondary" />
+              <span>
+                Room {item.room_number} • Bed {item.bed_number}
+              </span>
+            </div>
+          ) : (
+            <span className="text-xs text-slate-400 italic">Not Assigned</span>
+          ),
+      },
+      {
+        header: 'Guardian',
+        accessor: (item) => (
+          <div className="text-xs text-slate-600 font-medium">
+            <div>{item.guardian_name || '—'}</div>
+            {item.guardian_phone && <div className="text-[11px] text-slate-400">{item.guardian_phone}</div>}
+          </div>
+        ),
+      },
+      {
+        header: 'Status',
+        accessor: (item) => <StatusBadge status={item.status} />,
+      },
+      {
+        header: 'Actions',
+        align: 'right',
+        accessor: (item) => (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              onClick={() => setSelectedGuest(item)}
+              className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg transition-colors"
+            >
+              Details
+            </button>
+            <button
+              onClick={() => setGuestToDelete(item)}
+              className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors"
+              title="Delete Guest"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        ),
+      },
+    ],
+    []
+  );
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in">
@@ -181,7 +186,7 @@ export const GuestsPage: React.FC = () => {
       <DataTable
         columns={columns}
         data={guests}
-        keyExtractor={(item) => item.id}
+        keyExtractor={guestKeyExtractor}
         isLoading={isLoading}
         emptyMessage="No guests found."
       />

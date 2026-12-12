@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { feeReceiptService } from '../../services/feeReceiptService';
 import { guestService } from '../../services/guestService';
 import { FeeReceipt, Guest } from '../../types';
@@ -51,6 +51,93 @@ const WhatsAppSvg: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }
     <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.04 14.69 2 12.04 2M12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 14.99 3.81 13.47 3.81 11.91C3.81 7.37 7.5 3.67 12.05 3.67M9.11 7.44C8.94 7.44 8.68 7.5 8.46 7.74C8.24 7.98 7.63 8.55 7.63 9.71C7.63 10.87 8.48 11.99 8.6 12.15C8.72 12.31 10.23 14.78 12.62 15.71C14.61 16.48 15.01 16.33 15.45 16.29C15.89 16.25 16.86 15.71 17.06 15.15C17.26 14.59 17.26 14.11 17.2 14.01C17.14 13.91 16.98 13.85 16.72 13.72C16.46 13.59 15.22 12.98 14.99 12.9C14.76 12.82 14.59 12.78 14.43 13.02C14.26 13.26 13.78 13.85 13.63 14.01C13.49 14.17 13.34 14.2 13.08 14.07C12.82 13.94 11.99 13.67 11 12.79C10.23 12.1 9.71 11.25 9.56 10.99C9.41 10.73 9.54 10.59 9.67 10.46C9.79 10.34 9.94 10.15 10.07 10C10.2 9.85 10.25 9.74 10.33 9.57C10.41 9.41 10.37 9.27 10.31 9.15C10.25 9.03 9.75 7.82 9.55 7.32C9.35 6.84 9.14 6.91 8.98 6.91C8.83 6.91 8.68 6.91 8.53 6.91L9.11 7.44Z" />
   </svg>
 );
+
+const formatDateDMY = (dateStr?: string | null): string => {
+  if (!dateStr) return '';
+  const parts = dateStr.split('T')[0].split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dateStr;
+};
+
+const receiptKeyExtractor = (item: FeeReceipt) => item.id;
+
+interface MobileReceiptListProps {
+  receipts: FeeReceipt[];
+  isLoading: boolean;
+  onOpen: (item: FeeReceipt) => void;
+}
+
+const MobileReceiptList: React.FC<MobileReceiptListProps> = React.memo(({ receipts, isLoading, onOpen }) => (
+  <div className="sm:hidden flex flex-col gap-3">
+    {isLoading ? (
+      <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-400">
+        <div className="flex flex-col items-center justify-center gap-2">
+          <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm">Loading receipts...</span>
+        </div>
+      </div>
+    ) : receipts.length === 0 ? (
+      <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500 text-sm font-medium">
+        No fee receipts recorded yet.
+      </div>
+    ) : (
+      receipts.map((item) => (
+        <div
+          key={item.id}
+          className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <span className="text-xs font-extrabold text-primary block">{item.receipt_no}</span>
+              <div className="font-bold text-navy-900 text-base mt-0.5">
+                {item.guest?.name || item.guest_name || 'Resident'}
+              </div>
+              <div className="text-xs text-slate-400">
+                {item.guest?.contact_no || (item.room_number ? `Room ${item.room_number}` : 'Manual Receipt')}
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div className="text-base font-extrabold text-emerald-700">
+                ₹{(item.paid_amount ?? item.amount).toLocaleString()}
+              </div>
+              {item.balance_amount && item.balance_amount > 0 ? (
+                <div className="text-[11px] text-rose-600 font-bold">
+                  Bal: ₹{item.balance_amount.toLocaleString()}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+            <div className="flex items-center gap-1.5 text-slate-500 font-medium">
+              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+              <span>{formatDateDMY(item.date)}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                {item.fee_type || 'Accommodation Fee'}
+              </span>
+              <span className="font-semibold text-slate-700 bg-purple-50 text-primary px-2 py-0.5 rounded">
+                {item.payment_mode}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpen(item)}
+            className="w-full min-h-[44px] px-3 py-2 text-sm font-semibold text-primary bg-primary-50/70 hover:bg-primary-50 border border-primary/20 rounded-xl flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+          >
+            <Receipt className="w-4 h-4" />
+            <span>View / Print Receipt</span>
+          </button>
+        </div>
+      ))
+    )}
+  </div>
+));
 
 export const FeeReceiptsPage: React.FC = () => {
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
@@ -110,12 +197,7 @@ export const FeeReceiptsPage: React.FC = () => {
   });
 
   useEffect(() => {
-    preloadReceiptAssets();
-    loadEmbeddedLogoDataUrl()
-      .then((dataUrl) => {
-        if (dataUrl) setEmbeddedLogoSrc(dataUrl);
-      })
-      .catch(() => {});
+    preloadReceiptAssets(false);
   }, []);
 
   useEffect(() => {
@@ -181,6 +263,12 @@ export const FeeReceiptsPage: React.FC = () => {
   // Responsive visual scaling for the 688px receipt preview on narrow screens (does not affect PDF output)
   useEffect(() => {
     if (!isReceiptModalOpen) return;
+    preloadReceiptAssets(true);
+    loadEmbeddedLogoDataUrl()
+      .then((dataUrl) => {
+        if (dataUrl) setEmbeddedLogoSrc(dataUrl);
+      })
+      .catch(() => {});
     const updateScale = () => {
       const container = previewContainerRef.current;
       if (!container) return;
@@ -351,12 +439,12 @@ export const FeeReceiptsPage: React.FC = () => {
     return String(nextNum);
   };
 
-  const handleOpenExistingReceipt = (item: FeeReceipt) => {
+  const handleOpenExistingReceipt = useCallback((item: FeeReceipt) => {
     setIsManualDraft(false);
     setIsEditingReceipt(false);
     setSelectedReceipt(item);
     setIsReceiptModalOpen(true);
-  };
+  }, []);
 
   const handleOpenManualReceipt = async () => {
     const todayISTISO = getTodayISTISODate();
@@ -910,15 +998,6 @@ export const FeeReceiptsPage: React.FC = () => {
     }, 350);
   };
 
-  const formatDateDMY = (dateStr?: string | null): string => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('T')[0].split('-');
-    if (parts.length === 3 && parts[0].length === 4) {
-      return `${parts[2]}/${parts[1]}/${parts[0]}`;
-    }
-    return dateStr;
-  };
-
   const formatRoomBed = (receipt: FeeReceipt): string => {
     const room = receipt.room_number || receipt.guest?.room_number || 'N/A';
     const bed = receipt.guest?.bed_number || 'Not Assigned';
@@ -942,88 +1021,95 @@ export const FeeReceiptsPage: React.FC = () => {
     return `${formatDateDDMMYYYY(cycle.periodStart)} to ${formatDateDDMMYYYY(cycle.periodEnd)}`;
   };
 
-  const columns: Column<FeeReceipt>[] = [
-    {
-      header: 'Receipt No',
-      accessor: (item) => <span className="font-extrabold text-primary">{item.receipt_no}</span>,
-    },
-    {
-      header: 'Date',
-      accessor: (item) => (
-        <div className="flex items-center gap-1 text-xs text-slate-600 font-medium">
-          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>{item.date}</span>
-        </div>
-      ),
-    },
-    {
-      header: 'Resident',
-      accessor: (item) => (
-        <div>
-          <div className="font-bold text-navy-900">{item.guest?.name || item.guest_name || 'Resident'}</div>
-          <div className="text-xs text-slate-400">
-            {item.guest?.contact_no || (item.room_number ? `Room ${item.room_number}` : 'Manual Entry')}
+  const columns: Column<FeeReceipt>[] = useMemo(
+    () => [
+      {
+        header: 'Receipt No',
+        accessor: (item) => <span className="font-extrabold text-primary">{item.receipt_no}</span>,
+      },
+      {
+        header: 'Date',
+        accessor: (item) => (
+          <div className="flex items-center gap-1 text-xs text-slate-600 font-medium">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <span>{item.date}</span>
           </div>
-        </div>
-      ),
-    },
-    {
-      header: 'Fee Type',
-      accessor: (item) => (
-        <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-          {item.fee_type || 'Accommodation Fee'}
-        </span>
-      ),
-    },
-    {
-      header: 'Paid Amount',
-      accessor: (item) => (
-        <div>
-          <span className="text-sm font-extrabold text-emerald-700">
-            ₹{(item.paid_amount ?? item.amount).toLocaleString()}
-          </span>
-          {item.balance_amount && item.balance_amount > 0 ? (
-            <div className="text-[10px] text-rose-600 font-bold">
-              Bal: ₹{item.balance_amount.toLocaleString()}
+        ),
+      },
+      {
+        header: 'Resident',
+        accessor: (item) => (
+          <div>
+            <div className="font-bold text-navy-900">{item.guest?.name || item.guest_name || 'Resident'}</div>
+            <div className="text-xs text-slate-400">
+              {item.guest?.contact_no || (item.room_number ? `Room ${item.room_number}` : 'Manual Entry')}
             </div>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      header: 'Payment Mode',
-      accessor: (item) => (
-        <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700">
-          {item.payment_mode}
-        </span>
-      ),
-    },
-    {
-      header: 'Actions',
-      align: 'right',
-      accessor: (item) => (
-        <button
-          onClick={() => handleOpenExistingReceipt(item)}
-          className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg flex items-center gap-1 transition-colors"
-        >
-          <Receipt className="w-3.5 h-3.5" />
-          <span>View / Print</span>
-        </button>
-      ),
-    },
-  ];
+          </div>
+        ),
+      },
+      {
+        header: 'Fee Type',
+        accessor: (item) => (
+          <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+            {item.fee_type || 'Accommodation Fee'}
+          </span>
+        ),
+      },
+      {
+        header: 'Paid Amount',
+        accessor: (item) => (
+          <div>
+            <span className="text-sm font-extrabold text-emerald-700">
+              ₹{(item.paid_amount ?? item.amount).toLocaleString()}
+            </span>
+            {item.balance_amount && item.balance_amount > 0 ? (
+              <div className="text-[10px] text-rose-600 font-bold">
+                Bal: ₹{item.balance_amount.toLocaleString()}
+              </div>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        header: 'Payment Mode',
+        accessor: (item) => (
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700">
+            {item.payment_mode}
+          </span>
+        ),
+      },
+      {
+        header: 'Actions',
+        align: 'right',
+        accessor: (item) => (
+          <button
+            onClick={() => handleOpenExistingReceipt(item)}
+            className="px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary-50 rounded-lg flex items-center gap-1 transition-colors"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>View / Print</span>
+          </button>
+        ),
+      },
+    ],
+    [handleOpenExistingReceipt]
+  );
 
-  const selectedResidentGuest = guests.find((g) => g.id.toString() === formData.guest_id) || null;
-  const filteredResidents = guests.filter((g) => {
+  const selectedResidentGuest = useMemo(
+    () => guests.find((g) => g.id.toString() === formData.guest_id) || null,
+    [guests, formData.guest_id]
+  );
+  const filteredResidents = useMemo(() => {
     const q = residentSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      g.name.toLowerCase().includes(q) ||
-      (g.contact_no && g.contact_no.toLowerCase().includes(q)) ||
-      (g.room_number && g.room_number.toLowerCase().includes(q)) ||
-      (g.bed_number && g.bed_number.toLowerCase().includes(q))
+    if (!q) return guests;
+    return guests.filter(
+      (g) =>
+        g.name.toLowerCase().includes(q) ||
+        (g.contact_no && g.contact_no.toLowerCase().includes(q)) ||
+        (g.room_number && g.room_number.toLowerCase().includes(q)) ||
+        (g.bed_number && g.bed_number.toLowerCase().includes(q))
     );
-  });
+  }, [guests, residentSearch]);
 
   const handleOpenIssueModal = () => {
     const firstGuest = guests[0];
@@ -1098,80 +1184,18 @@ export const FeeReceiptsPage: React.FC = () => {
       </div>
 
       {/* MOBILE CARD LIST (Android / iPhone / PWA) */}
-      <div className="sm:hidden flex flex-col gap-3">
-        {isLoading ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-400">
-            <div className="flex flex-col items-center justify-center gap-2">
-              <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-              <span className="text-sm">Loading receipts...</span>
-            </div>
-          </div>
-        ) : receipts.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500 text-sm font-medium">
-            No fee receipts recorded yet.
-          </div>
-        ) : (
-          receipts.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-xs font-extrabold text-primary block">{item.receipt_no}</span>
-                  <div className="font-bold text-navy-900 text-base mt-0.5">
-                    {item.guest?.name || item.guest_name || 'Resident'}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {item.guest?.contact_no || (item.room_number ? `Room ${item.room_number}` : 'Manual Receipt')}
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-base font-extrabold text-emerald-700">
-                    ₹{(item.paid_amount ?? item.amount).toLocaleString()}
-                  </div>
-                  {item.balance_amount && item.balance_amount > 0 ? (
-                    <div className="text-[11px] text-rose-600 font-bold">
-                      Bal: ₹{item.balance_amount.toLocaleString()}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="flex items-center gap-1.5 text-slate-500 font-medium">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{formatDateDMY(item.date)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                    {item.fee_type || 'Accommodation Fee'}
-                  </span>
-                  <span className="font-semibold text-slate-700 bg-purple-50 text-primary px-2 py-0.5 rounded">
-                    {item.payment_mode}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleOpenExistingReceipt(item)}
-                className="w-full min-h-[44px] px-3 py-2 text-sm font-semibold text-primary bg-primary-50/70 hover:bg-primary-50 border border-primary/20 rounded-xl flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
-              >
-                <Receipt className="w-4 h-4" />
-                <span>View / Print Receipt</span>
-              </button>
-            </div>
-          ))
-        )}
-      </div>
+      <MobileReceiptList
+        receipts={receipts}
+        isLoading={isLoading}
+        onOpen={handleOpenExistingReceipt}
+      />
 
       {/* DESKTOP & TABLET TABLE */}
       <div className="hidden sm:block">
         <DataTable
           columns={columns}
           data={receipts}
-          keyExtractor={(item) => item.id}
+          keyExtractor={receiptKeyExtractor}
           isLoading={isLoading}
           emptyMessage="No fee receipts recorded yet."
         />
@@ -1969,7 +1993,7 @@ export const FeeReceiptsPage: React.FC = () => {
                       onClick={isReadyToShare ? handleReadyShareTap : handleShareWhatsApp}
                       disabled={!canExportPdf || isSharingThis}
                       title={!canExportPdf ? 'Save receipt details before sharing PDF' : undefined}
-                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm shadow-[#25D366]/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
+                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 text-sm font-bold text-white bg-[#25D366] hover:bg-[#20ba59] active:bg-[#1da850] rounded-xl flex items-center justify-center gap-2 transition-[background-color,transform,opacity] shadow-sm shadow-[#25D366]/20 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
                     >
                       {isSharingThis ? (
                         <Loader2 className="w-4 h-4 animate-spin" />

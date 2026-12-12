@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { roomService } from '../../services/roomService';
 import { Room, Bed, RoomCreatePayload, RoomUpdatePayload } from '../../types';
 import { Card } from '../../components/Card';
@@ -74,37 +74,48 @@ export const RoomsPage: React.FC = () => {
     notes: '',
   });
 
-  const loadData = async () => {
+  const isFirstSearchEffect = useRef<boolean>(true);
+
+  const loadData = useCallback(async (includeChart: boolean = true) => {
     try {
       setIsLoading(true);
-      const [roomsData, chartData] = await Promise.all([
-        roomService.getRooms(
-          selectedFloor !== null ? selectedFloor : undefined,
-          statusFilter || undefined,
-          selectedType || undefined,
-          searchQuery || undefined
-        ),
-        roomService.getRoomChart(),
-      ]);
-      setRooms(roomsData);
-      setChartSummary(chartData);
+      const roomsPromise = roomService.getRooms(
+        selectedFloor !== null ? selectedFloor : undefined,
+        statusFilter || undefined,
+        selectedType || undefined,
+        searchQuery || undefined
+      );
+      if (includeChart) {
+        const [roomsData, chartData] = await Promise.all([roomsPromise, roomService.getRoomChart()]);
+        setRooms(roomsData);
+        setChartSummary(chartData);
+      } else {
+        const roomsData = await roomsPromise;
+        setRooms(roomsData);
+      }
     } catch (err: any) {
       toastError(err.response?.data?.detail || 'Failed to load room data', 'Error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [selectedFloor, statusFilter, selectedType, searchQuery, toastError]);
 
   useEffect(() => {
-    loadData();
+    loadData(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedFloor, statusFilter, selectedType]);
 
-  // Handle live search with debounce
+  // Handle live search with debounce (skip duplicate mount call)
   useEffect(() => {
+    if (isFirstSearchEffect.current) {
+      isFirstSearchEffect.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
-      loadData();
-    }, 300);
+      loadData(false);
+    }, 250);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
   // Dynamic unique floors and types from loaded rooms
@@ -409,7 +420,7 @@ export const RoomsPage: React.FC = () => {
                   key={fl}
                   type="button"
                   onClick={() => setSelectedFloor(fl)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                     selectedFloor === fl
                       ? 'bg-white text-navy-900 shadow-xs'
                       : 'text-slate-600 hover:text-navy-900'
@@ -525,7 +536,7 @@ export const RoomsPage: React.FC = () => {
               <Card
                 key={room.id}
                 padding="none"
-                className={`overflow-hidden border transition-all duration-200 hover:shadow-md flex flex-col ${
+                className={`overflow-hidden border transition-[box-shadow,border-color] duration-200 hover:shadow-md flex flex-col ${
                   isMaintenance
                     ? 'border-slate-300 opacity-90'
                     : isFull
@@ -605,7 +616,7 @@ export const RoomsPage: React.FC = () => {
                             key={bed.id}
                             type="button"
                             onClick={() => setSelectedBed(bed)}
-                            className={`p-2 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 shadow-xs hover:scale-[1.02] active:scale-[0.98] ${
+                            className={`p-2 rounded-xl border text-left transition-[background-color,border-color,transform] duration-150 flex flex-col justify-between gap-1 shadow-xs hover:scale-[1.02] active:scale-[0.98] ${
                               isOccupied
                                 ? 'bg-rose-50/70 border-rose-200 text-rose-950 hover:bg-rose-100/70'
                                 : isBedMaintenance

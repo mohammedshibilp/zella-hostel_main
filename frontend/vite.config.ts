@@ -10,6 +10,22 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter((dep) => !dep.includes('vendor-pdf') && !dep.includes('index.es') && !dep.includes('purify')),
+    },
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-pdf': ['jspdf', 'html2canvas', 'html-to-image'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-http': ['axios'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true,

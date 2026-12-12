@@ -45,7 +45,7 @@ export const DashboardPage: React.FC = () => {
         {/* 1. TOTAL BED SPACES */}
         <Card
           padding="sm"
-          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-all duration-200 group p-5 bg-white rounded-2xl"
+          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-[box-shadow] duration-200 group p-5 bg-white rounded-2xl"
         >
           <div className="flex items-center justify-between">
             <div>
@@ -65,7 +65,7 @@ export const DashboardPage: React.FC = () => {
         {/* 2. AVAILABLE BED SPACES */}
         <Card
           padding="sm"
-          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-all duration-200 group p-5 bg-white rounded-2xl"
+          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-[box-shadow] duration-200 group p-5 bg-white rounded-2xl"
         >
           <div className="flex items-center justify-between">
             <div>
@@ -85,7 +85,7 @@ export const DashboardPage: React.FC = () => {
         {/* 3. CURRENT BOOKING */}
         <Card
           padding="sm"
-          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-all duration-200 group p-5 bg-white rounded-2xl"
+          className="relative overflow-hidden border border-slate-100 hover:shadow-md transition-[box-shadow] duration-200 group p-5 bg-white rounded-2xl"
         >
           <div className="flex items-center justify-between">
             <div>
@@ -113,7 +113,7 @@ export const DashboardPage: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
           <Link
             to="/admissions"
-            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-all flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
+            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-[border-color,box-shadow,transform] flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
           >
             <div className="w-10 h-10 rounded-xl bg-primary-50 text-primary group-hover:bg-primary group-hover:text-white transition-colors flex items-center justify-center shrink-0">
               <UserPlus className="w-5 h-5" />
@@ -125,7 +125,7 @@ export const DashboardPage: React.FC = () => {
 
           <Link
             to="/rooms"
-            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-secondary hover:shadow-md transition-all flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
+            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-secondary hover:shadow-md transition-[border-color,box-shadow,transform] flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
           >
             <div className="w-10 h-10 rounded-xl bg-secondary-50 text-secondary group-hover:bg-secondary group-hover:text-white transition-colors flex items-center justify-center shrink-0">
               <DoorOpen className="w-5 h-5" />
@@ -137,7 +137,7 @@ export const DashboardPage: React.FC = () => {
 
           <Link
             to="/fee-receipts"
-            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-all flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
+            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-[border-color,box-shadow,transform] flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
           >
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors flex items-center justify-center shrink-0">
               <Receipt className="w-5 h-5" />
@@ -149,7 +149,7 @@ export const DashboardPage: React.FC = () => {
 
           <Link
             to="/attendance"
-            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-all flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
+            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 hover:border-primary hover:shadow-md transition-[border-color,box-shadow,transform] flex flex-col items-center justify-center text-center gap-2 group active:scale-[0.98]"
           >
             <div className="w-10 h-10 rounded-xl bg-purple-50 text-primary group-hover:bg-primary group-hover:text-white transition-colors flex items-center justify-center shrink-0">
               <CheckSquare className="w-5 h-5" />

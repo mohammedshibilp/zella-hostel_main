@@ -1,20 +1,43 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { MainLayout } from '../layouts/MainLayout';
 import { LoginPage } from '../pages/Login/LoginPage';
-import { DashboardPage } from '../pages/Dashboard/DashboardPage';
-import { EnquiriesPage } from '../pages/Enquiries/EnquiriesPage';
-import { AdmissionsPage } from '../pages/Admissions/AdmissionsPage';
-import { GuestsPage } from '../pages/Guests/GuestsPage';
-import { BookingsPage } from '../pages/Bookings/BookingsPage';
-import { RoomsPage } from '../pages/Rooms/RoomsPage';
-import { AttendancePage } from '../pages/Attendance/AttendancePage';
-import { FeeReceiptsPage } from '../pages/FeeReceipts/FeeReceiptsPage';
-import { AccountsPage } from '../pages/Accounts/AccountsPage';
-import { OthersPage } from '../pages/Others/OthersPage';
-import { SettingsPage } from '../pages/Settings/SettingsPage';
 import { LoadingState } from '../components/LoadingState';
+
+const DashboardPage = lazy(() =>
+  import('../pages/Dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const EnquiriesPage = lazy(() =>
+  import('../pages/Enquiries/EnquiriesPage').then((m) => ({ default: m.EnquiriesPage }))
+);
+const AdmissionsPage = lazy(() =>
+  import('../pages/Admissions/AdmissionsPage').then((m) => ({ default: m.AdmissionsPage }))
+);
+const GuestsPage = lazy(() =>
+  import('../pages/Guests/GuestsPage').then((m) => ({ default: m.GuestsPage }))
+);
+const BookingsPage = lazy(() =>
+  import('../pages/Bookings/BookingsPage').then((m) => ({ default: m.BookingsPage }))
+);
+const RoomsPage = lazy(() =>
+  import('../pages/Rooms/RoomsPage').then((m) => ({ default: m.RoomsPage }))
+);
+const AttendancePage = lazy(() =>
+  import('../pages/Attendance/AttendancePage').then((m) => ({ default: m.AttendancePage }))
+);
+const FeeReceiptsPage = lazy(() =>
+  import('../pages/FeeReceipts/FeeReceiptsPage').then((m) => ({ default: m.FeeReceiptsPage }))
+);
+const AccountsPage = lazy(() =>
+  import('../pages/Accounts/AccountsPage').then((m) => ({ default: m.AccountsPage }))
+);
+const OthersPage = lazy(() =>
+  import('../pages/Others/OthersPage').then((m) => ({ default: m.OthersPage }))
+);
+const SettingsPage = lazy(() =>
+  import('../pages/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean }> = ({
   children,
@@ -51,7 +74,14 @@ const DeveloperRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
 export const AppRoutes: React.FC = () => {
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#F8F9FB]">
+          <LoadingState message="Loading module..." />
+        </div>
+      }
+    >
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
 
       <Route
@@ -156,6 +186,7 @@ export const AppRoutes: React.FC = () => {
       </Route>
 
       <Route path="*" element={<Navigate to="/fee-receipts" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { accountService } from '../../services/accountService';
 import { guestService } from '../../services/guestService';
 import { AccountTransaction, AccountSummary, Guest } from '../../types';
@@ -19,6 +19,8 @@ import {
   Calendar,
   Filter,
 } from 'lucide-react';
+
+const accountKeyExtractor = (item: AccountTransaction) => item.id;
 
 export const AccountsPage: React.FC = () => {
   const [transactions, setTransactions] = useState<AccountTransaction[]>([]);
@@ -47,31 +49,36 @@ export const AccountsPage: React.FC = () => {
 
   const { success, error: toastError } = useToast();
 
-  const loadData = async () => {
+  const loadLedgerData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [txList, sumData, guestList] = await Promise.all([
+      const [txList, sumData] = await Promise.all([
         accountService.getTransactions({
           entry_type: entryTypeFilter || undefined,
           payment_channel: channelFilter || undefined,
           transaction_type: txTypeFilter || undefined,
         }),
         accountService.getSummary(),
-        guestService.getGuests(),
       ]);
       setTransactions(txList);
       setSummary(sumData);
-      setGuests(guestList);
     } catch (err) {
       toastError('Failed to load accounts ledger');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [entryTypeFilter, channelFilter, txTypeFilter, toastError]);
 
   useEffect(() => {
-    loadData();
-  }, [entryTypeFilter, channelFilter, txTypeFilter]);
+    guestService
+      .getGuests()
+      .then(setGuests)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadLedgerData();
+  }, [loadLedgerData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +106,7 @@ export const AccountsPage: React.FC = () => {
       await accountService.createTransaction(payload);
       success('Transaction recorded into ledger', 'Saved');
       setIsModalOpen(false);
-      loadData();
+      loadLedgerData();
     } catch (err: any) {
       toastError(err.response?.data?.detail || 'Failed to save transaction');
     } finally {
@@ -107,80 +114,83 @@ export const AccountsPage: React.FC = () => {
     }
   };
 
-  const columns: Column<AccountTransaction>[] = [
-    {
-      header: 'Date',
-      accessor: (item) => (
-        <div className="flex items-center gap-1 text-xs text-slate-600 font-medium">
-          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>{item.date}</span>
-        </div>
-      ),
-    },
-    {
-      header: 'Particulars',
-      accessor: (item) => (
-        <div>
-          <div className="font-bold text-navy-900">{item.particulars}</div>
-          <div className="text-xs text-slate-400 font-medium flex items-center gap-2">
-            <span>Type: {item.transaction_type}</span>
-            {item.reference_no && <span>• Ref: {item.reference_no}</span>}
+  const columns: Column<AccountTransaction>[] = useMemo(
+    () => [
+      {
+        header: 'Date',
+        accessor: (item) => (
+          <div className="flex items-center gap-1 text-xs text-slate-600 font-medium">
+            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <span>{item.date}</span>
           </div>
-        </div>
-      ),
-    },
-    {
-      header: 'Bank / Cash',
-      accessor: (item) => (
-        <span
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${
-            item.payment_channel === 'Bank'
-              ? 'bg-blue-50 text-blue-700'
-              : 'bg-amber-50 text-amber-700'
-          }`}
-        >
-          {item.payment_channel === 'Bank' ? (
-            <Landmark className="w-3 h-3" />
-          ) : (
-            <Wallet className="w-3 h-3" />
-          )}
-          <span>{item.payment_channel}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'Dr / Cr',
-      accessor: (item) => (
-        <span
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold ${
-            item.entry_type === 'Cr'
-              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              : 'bg-rose-50 text-rose-700 border border-rose-200'
-          }`}
-        >
-          {item.entry_type === 'Cr' ? (
-            <ArrowDownLeft className="w-3.5 h-3.5" />
-          ) : (
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          )}
-          <span>{item.entry_type === 'Cr' ? 'Credit (In)' : 'Debit (Out)'}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'Amount',
-      align: 'right',
-      accessor: (item) => (
-        <span
-          className={`text-sm font-extrabold ${
-            item.entry_type === 'Cr' ? 'text-emerald-700' : 'text-rose-700'
-          }`}
-        >
-          {item.entry_type === 'Cr' ? '+' : '-'}₹{item.amount.toLocaleString()}
-        </span>
-      ),
-    },
-  ];
+        ),
+      },
+      {
+        header: 'Particulars',
+        accessor: (item) => (
+          <div>
+            <div className="font-bold text-navy-900">{item.particulars}</div>
+            <div className="text-xs text-slate-400 font-medium flex items-center gap-2">
+              <span>Type: {item.transaction_type}</span>
+              {item.reference_no && <span>• Ref: {item.reference_no}</span>}
+            </div>
+          </div>
+        ),
+      },
+      {
+        header: 'Bank / Cash',
+        accessor: (item) => (
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${
+              item.payment_channel === 'Bank'
+                ? 'bg-blue-50 text-blue-700'
+                : 'bg-amber-50 text-amber-700'
+            }`}
+          >
+            {item.payment_channel === 'Bank' ? (
+              <Landmark className="w-3 h-3" />
+            ) : (
+              <Wallet className="w-3 h-3" />
+            )}
+            <span>{item.payment_channel}</span>
+          </span>
+        ),
+      },
+      {
+        header: 'Dr / Cr',
+        accessor: (item) => (
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold ${
+              item.entry_type === 'Cr'
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border border-rose-200'
+            }`}
+          >
+            {item.entry_type === 'Cr' ? (
+              <ArrowDownLeft className="w-3.5 h-3.5" />
+            ) : (
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            )}
+            <span>{item.entry_type === 'Cr' ? 'Credit (In)' : 'Debit (Out)'}</span>
+          </span>
+        ),
+      },
+      {
+        header: 'Amount',
+        align: 'right',
+        accessor: (item) => (
+          <span
+            className={`text-sm font-extrabold ${
+              item.entry_type === 'Cr' ? 'text-emerald-700' : 'text-rose-700'
+            }`}
+          >
+            {item.entry_type === 'Cr' ? '+' : '-'}₹{item.amount.toLocaleString()}
+          </span>
+        ),
+      },
+    ],
+    []
+  );
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in">
@@ -320,7 +330,7 @@ export const AccountsPage: React.FC = () => {
       <DataTable
         columns={columns}
         data={transactions}
-        keyExtractor={(item) => item.id}
+        keyExtractor={accountKeyExtractor}
         isLoading={isLoading}
         emptyMessage="No ledger transactions found."
       />

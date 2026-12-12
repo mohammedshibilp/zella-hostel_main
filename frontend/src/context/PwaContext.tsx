@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -171,7 +171,7 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // Trigger installation
-  const installApp = async (): Promise<boolean> => {
+  const installApp = useCallback(async (): Promise<boolean> => {
     if (deferredPrompt) {
       try {
         await deferredPrompt.prompt();
@@ -195,10 +195,10 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return false;
-  };
+  }, [deferredPrompt, isIos]);
 
   // Activate pending update
-  const updateApp = () => {
+  const updateApp = useCallback(() => {
     if (waitingWorker) {
       waitingWorker.postMessage({ type: 'SKIP_WAITING' });
     } else if (swRegistration?.waiting) {
@@ -206,13 +206,13 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       window.location.reload();
     }
-  };
+  }, [waitingWorker, swRegistration]);
 
-  const dismissUpdate = () => {
+  const dismissUpdate = useCallback(() => {
     setHasUpdate(false);
-  };
+  }, []);
 
-  const checkForUpdates = async () => {
+  const checkForUpdates = useCallback(async () => {
     if (swRegistration) {
       try {
         await swRegistration.update();
@@ -220,28 +220,39 @@ export const PwaProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.debug('[PWA] Update check failed:', err);
       }
     }
-  };
+  }, [swRegistration]);
 
-  return (
-    <PwaContext.Provider
-      value={{
-        isOnline,
-        isInstallable,
-        isInstalled,
-        isIos,
-        isSafari,
-        hasUpdate,
-        isIosModalOpen,
-        setIsIosModalOpen,
-        installApp,
-        updateApp,
-        dismissUpdate,
-        checkForUpdates,
-      }}
-    >
-      {children}
-    </PwaContext.Provider>
+  const contextValue = useMemo<PwaContextType>(
+    () => ({
+      isOnline,
+      isInstallable,
+      isInstalled,
+      isIos,
+      isSafari,
+      hasUpdate,
+      isIosModalOpen,
+      setIsIosModalOpen,
+      installApp,
+      updateApp,
+      dismissUpdate,
+      checkForUpdates,
+    }),
+    [
+      isOnline,
+      isInstallable,
+      isInstalled,
+      isIos,
+      isSafari,
+      hasUpdate,
+      isIosModalOpen,
+      installApp,
+      updateApp,
+      dismissUpdate,
+      checkForUpdates,
+    ]
   );
+
+  return <PwaContext.Provider value={contextValue}>{children}</PwaContext.Provider>;
 };
 
 export const usePwa = (): PwaContextType => {

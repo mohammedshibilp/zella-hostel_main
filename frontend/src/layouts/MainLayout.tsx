@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Modal } from '../components/Modal';
 import { Button } from '../components/Button';
+import { LoadingState } from '../components/LoadingState';
 import {
   LayoutGrid,
   User,
@@ -159,7 +160,7 @@ export const MainLayout: React.FC = () => {
               type="button"
               onClick={() => handleLockedItemClick(item)}
               title={isCollapsed && !isMobile ? `${item.name} (Developer Only)` : 'Developer access required'}
-              className={`group flex items-center justify-between gap-3 px-3.5 rounded-xl text-[13.5px] transition-all duration-150 w-full text-left cursor-pointer ${isMobile ? 'py-3 min-h-[42px]' : 'py-2.5'
+              className={`group flex items-center justify-between gap-3 px-3.5 rounded-xl text-[13.5px] transition-colors duration-150 w-full text-left cursor-pointer ${isMobile ? 'py-3 min-h-[42px]' : 'py-2.5'
                 } text-slate-400 hover:text-slate-600 hover:bg-slate-50/70 font-normal ${isCollapsed && !isMobile ? 'justify-center px-2' : ''
                 }`}
             >
@@ -180,7 +181,7 @@ export const MainLayout: React.FC = () => {
             to={item.path}
             onClick={() => isMobile && setIsMobileOpen(false)}
             title={isCollapsed && !isMobile ? item.name : undefined}
-            className={`group flex items-center gap-3 px-3.5 rounded-xl text-[13.5px] transition-all duration-150 ${isMobile ? 'py-3 min-h-[42px]' : 'py-2.5'
+            className={`group flex items-center gap-3 px-3.5 rounded-xl text-[13.5px] transition-colors duration-150 ${isMobile ? 'py-3 min-h-[42px]' : 'py-2.5'
               } ${isActive
                 ? 'bg-[#371E68] text-white font-medium shadow-xs'
                 : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50/80 font-normal'
@@ -201,9 +202,8 @@ export const MainLayout: React.FC = () => {
     <div className="min-h-dvh-fallback lg:h-dvh-fallback lg:overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-slate-800 font-inter antialiased">
       {/* DESKTOP SIDEBAR - FIXED & STATIONARY (NO SIDEBAR SCROLLING) */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-100 bg-white transition-[width] duration-300 h-full overflow-hidden z-30 select-none ${
-          isCollapsed ? 'w-20' : 'w-60'
-        }`}
+        className={`hidden lg:flex flex-col shrink-0 border-r border-slate-100 bg-white transition-[width] duration-300 h-full overflow-hidden z-30 select-none ${isCollapsed ? 'w-20' : 'w-60'
+          }`}
       >
         {/* Sidebar Brand Header */}
         <div
@@ -250,7 +250,7 @@ export const MainLayout: React.FC = () => {
       {/* MOBILE DRAWER BACKDROP */}
       {isMobileOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs animate-fade-in h-dvh-fallback"
+          className="lg:hidden fixed inset-0 z-40 bg-slate-900/50 animate-fade-in h-dvh-fallback"
           onClick={() => setIsMobileOpen(false)}
         />
       )}
@@ -258,9 +258,8 @@ export const MainLayout: React.FC = () => {
       {/* MOBILE DRAWER */}
       <aside
         aria-label="Mobile Navigation"
-        className={`lg:hidden fixed top-0 left-0 w-72 max-w-[85vw] h-dvh-fallback bg-white z-50 shadow-2xl flex flex-col overflow-hidden transition-transform duration-300 ${
-          isMobileOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
-        }`}
+        className={`lg:hidden fixed top-0 left-0 w-72 max-w-[85vw] h-dvh-fallback bg-white z-50 shadow-2xl flex flex-col overflow-hidden transition-transform duration-300 ${isMobileOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
+          }`}
       >
         <div className="pt-safe-drawer pb-5 px-6 flex items-center justify-between border-b border-slate-100 shrink-0 bg-white">
           <img
@@ -334,7 +333,15 @@ export const MainLayout: React.FC = () => {
         {/* Scrollable Main Content Viewport (Desktop scrolls only here; mobile uses native page scroll) */}
         <div className="flex-1 min-h-0 min-w-0 lg:overflow-y-auto">
           <main className="p-5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-safe">
-            <Outlet />
+            <Suspense
+              fallback={
+                <div className="min-h-[260px] flex items-center justify-center">
+                  <LoadingState message="Loading module..." />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
           </main>
         </div>
       </div>
